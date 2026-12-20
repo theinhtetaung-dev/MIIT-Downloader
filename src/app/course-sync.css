@@ -1,0 +1,13 @@
+.course-sync {
+  width: 100%;
+  margin-top: 20px;
+  padding: 11px 14px;
+  border: 1px solid #c9d3f7;
+  border-radius: 10px;
+  background: #eef2ff;
+  color: var(--blue);
+  font-weight: 750;
+}
+
+.course-sync:hover:not(:disabled) { background: #dfe7ff; }
+.course-sync:disabled { cursor: not-allowed; opacity: .55; }

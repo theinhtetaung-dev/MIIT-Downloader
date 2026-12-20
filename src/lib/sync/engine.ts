@@ -1,0 +1,126 @@
+"use client";
+import { db } from "@/lib/db/schema";
+import { writePdf } from "@/lib/storage/opfs";
+import { compareResource } from "./compare";
+import type { Course, DownloadJob, Resource, Section } from "@/types/models";
+
+export type SyncPhase = "idle" | "discovering" | "comparing" | "downloading" | "paused" | "complete";
+export interface SyncState {
+  running: boolean; paused: boolean; phase: SyncPhase; completed: number; total: number;
+  current?: string; currentCourse?: string; currentProgress: number; downloadedBytes: number;
+  totalBytes?: number; failed: number; skipped: number; queued: number; courseId?: string;
+}
+export type SyncListener = (state: SyncState) => void;
+const delays = [0, 2000, 5000, 15000];
+
+export class SyncEngine {
+  private paused = false; private cancelled = false; private activeCourseId?: string;
+  private state: SyncState = { running: false, paused: false, phase: "idle", completed: 0, total: 0, currentProgress: 0, downloadedBytes: 0, failed: 0, skipped: 0, queued: 0 };
+  constructor(private listener: SyncListener) {}
+  private emit(change: Partial<SyncState>) { this.state = { ...this.state, ...change }; this.listener(this.state); }
+  pause() { this.paused = true; }
+  resume() { this.paused = false; void this.process(this.activeCourseId); }
+  cancel() { this.cancelled = true; }
+
+  async discover(courses: Course[]) {
+    this.emit({ running: true, paused: false, phase: "discovering", completed: 0, total: courses.length, failed: 0, skipped: 0, queued: 0, currentProgress: 0, downloadedBytes: 0, current: undefined });
+    await db.courses.bulkPut(courses);
+    const remoteIds = new Set<string>();
+    let checked = 0, skipped = 0, queued = 0;
+    for (const course of courses) {
+      this.emit({ phase: "discovering", currentCourse: course.name, current: "Finding lecture resources...", completed: checked, total: courses.length });
+      const response = await fetch(`/api/lms/courses/${course.id}/resources`);
+      if (response.status === 401) throw new Error("Your LMS session has expired. Please log in again.");
+      if (!response.ok) throw new Error(`Could not load ${course.name}.`);
+      const data = await response.json() as { sections: { name: string; resources: Pick<Resource, "id" | "title" | "resourceUrl" | "directFileUrl" | "filename" | "fileSize" | "etag" | "lastModified">[] }[] };
+      this.emit({ phase: "comparing", current: "Comparing remote and offline files..." });
+      for (const [order, item] of data.sections.entries()) {
+        const section: Section = { id: `${course.id}:${order}`, courseId: course.id, name: item.name, order };
+        await db.sections.put(section);
+        for (const found of item.resources) {
+          remoteIds.add(found.id);
+          const existing = await db.resources.get(found.id);
+          const resource: Resource = { ...existing, ...found, courseId: course.id, sectionId: section.id, status: existing?.status ?? "pending", availableRemotely: true };
+          await db.resources.put(resource);
+          if (["new", "updated", "unknown"].includes(compareResource(resource, existing))) {
+            if (await this.enqueue(resource)) queued++; else skipped++;
+          } else skipped++;
+          this.emit({ skipped, queued });
+        }
+      }
+      await db.courses.update(course.id, { lastSyncedAt: Date.now() });
+      checked++;
+      this.emit({ completed: checked });
+    }
+    const locals = await db.resources.toArray();
+    const syncedCourseIds = new Set(courses.map((course) => course.id));
+    await Promise.all(locals.filter((item) => syncedCourseIds.has(item.courseId) && !remoteIds.has(item.id)).map((item) => db.resources.update(item.id, { availableRemotely: false })));
+  }
+
+  private async enqueue(resource: Resource) {
+    const existing = await db.downloadQueue.where("resourceId").equals(resource.id).first();
+    if (existing && existing.status !== "failed") return false;
+    if (existing) {
+      await db.downloadQueue.update(existing.id, { status: "pending", progress: 0, errorMessage: undefined, updatedAt: Date.now() });
+      return true;
+    }
+    const now = Date.now();
+    const job: DownloadJob = { id: crypto.randomUUID(), resourceId: resource.id, courseId: resource.courseId, title: resource.title, status: "pending", progress: 0, attempts: 0, downloadedBytes: 0, createdAt: now, updatedAt: now };
+    await db.downloadQueue.put(job);
+    return true;
+  }
+
+  async process(courseId?: string) {
+    this.activeCourseId = courseId;
+    this.cancelled = false;
+    const queuedJobs = await db.downloadQueue.where("status").anyOf("pending", "failed", "downloading", "paused").sortBy("createdAt");
+    const jobs = courseId ? queuedJobs.filter((job) => job.courseId === courseId) : queuedJobs;
+    let completed = 0, failed = 0;
+    if (!jobs.length) { this.emit({ running: false, paused: false, phase: "complete", completed: 0, total: 0, current: "Everything is already up to date.", currentCourse: undefined, currentProgress: 100, courseId }); return; }
+    this.emit({ running: true, paused: false, phase: "downloading", completed, total: jobs.length, failed, courseId, currentProgress: 0, downloadedBytes: 0 });
+    for (const job of jobs) {
+      if (this.cancelled) break;
+      if (this.paused || !navigator.onLine) { await db.downloadQueue.update(job.id, { status: "paused" }); this.emit({ running: true, paused: true, phase: "paused", completed, total: jobs.length, failed, courseId }); return; }
+      const course = await db.courses.get(job.courseId);
+      this.emit({ running: true, paused: false, phase: "downloading", completed, total: jobs.length, current: job.title, currentCourse: course?.name, currentProgress: 0, downloadedBytes: 0, totalBytes: undefined, failed, courseId });
+      let success = false;
+      for (let attempt = 0; attempt < delays.length && !success; attempt++) {
+        if (delays[attempt]) await new Promise((resolve) => setTimeout(resolve, delays[attempt]));
+        try {
+          await db.downloadQueue.update(job.id, { status: "downloading", attempts: attempt + 1, updatedAt: Date.now() });
+          const response = await fetch(`/api/lms/resources/${job.resourceId}/download`, { method: "POST", headers: { "x-lms-sync-request": "1" } });
+          if (response.status === 401) { this.paused = true; throw new Error("Your LMS session has expired. Please log in again."); }
+          if (!response.ok) throw new Error((await response.json()).error ?? "Download failed.");
+          const totalBytes = Number(response.headers.get("content-length")) || undefined;
+          const blob = await responseToBlob(response, (downloadedBytes) => {
+            const currentProgress = totalBytes ? Math.min(100, Math.round(downloadedBytes / totalBytes * 100)) : 0;
+            this.emit({ downloadedBytes, totalBytes, currentProgress });
+            void db.downloadQueue.update(job.id, { downloadedBytes, totalBytes, progress: currentProgress, updatedAt: Date.now() });
+          }, "application/pdf");
+          if (blob.type !== "application/pdf" || blob.size < 5 || (await blob.slice(0, 5).text()) !== "%PDF-") throw new Error("The downloaded file is not a valid PDF.");
+          const key = `${job.resourceId}-${safeName(job.title)}.pdf`;
+          await writePdf(key, blob);
+          await db.transaction("rw", db.resources, db.downloadQueue, async () => {
+            await db.resources.update(job.resourceId, { localStorageKey: key, filename: `${safeName(job.title)}.pdf`, fileSize: blob.size, status: "completed", downloadedAt: Date.now() });
+            await db.downloadQueue.update(job.id, { status: "completed", progress: 100, downloadedBytes: blob.size, totalBytes: blob.size, updatedAt: Date.now() });
+          });
+          success = true; completed++; this.emit({ completed, currentProgress: 100 });
+        } catch (error) {
+          if (this.paused) { await db.downloadQueue.update(job.id, { status: "paused", errorMessage: error instanceof Error ? error.message : "Paused" }); this.emit({ running: true, paused: true, phase: "paused", current: error instanceof Error ? error.message : "Sync paused." }); return; }
+          if (attempt === delays.length - 1) { failed++; await db.downloadQueue.update(job.id, { status: "failed", errorMessage: error instanceof Error ? error.message : "Download failed", updatedAt: Date.now() }); }
+        }
+      }
+    }
+    this.emit({ running: false, paused: false, phase: "complete", completed, total: jobs.length, failed, courseId, current: failed ? "Sync finished with some failed downloads." : "Sync completed successfully.", currentCourse: undefined, currentProgress: 100 });
+  }
+}
+async function responseToBlob(response: Response, onProgress: (downloadedBytes: number) => void, mimeType: string) {
+  if (!response.body) return new Blob([await response.arrayBuffer()], { type: mimeType });
+  const reader = response.body.getReader(); const chunks: Uint8Array[] = []; let downloaded = 0;
+  while (true) {
+    const { done, value } = await reader.read(); if (done) break;
+    chunks.push(value); downloaded += value.byteLength; onProgress(downloaded);
+  }
+  return new Blob(chunks as BlobPart[], { type: mimeType });
+}
+function safeName(value: string) { return value.replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-").trim().slice(0, 100) || "lecture"; }

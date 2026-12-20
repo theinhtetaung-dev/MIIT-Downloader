@@ -1,0 +1,17 @@
+.login-card .remember-option {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-top: 20px;
+  cursor: pointer;
+}
+
+.login-card .remember-option input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--blue);
+}
+
+.remember-option span { display: flex; flex-direction: column; gap: 2px; }
+.remember-option small { color: var(--muted); font-weight: 400; }

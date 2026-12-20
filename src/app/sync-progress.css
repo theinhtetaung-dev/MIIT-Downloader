@@ -1,0 +1,24 @@
+.sync-panel h3 { margin: 5px 0 0; font-size: 22px; }
+.sync-kicker { color: var(--blue); font-size: 11px; font-weight: 800; letter-spacing: .13em; }
+.overall-percent { color: var(--blue); font-size: 28px; }
+.sync-steps { display: grid; grid-template-columns: repeat(4, 1fr); margin: 25px 0; position: relative; }
+.sync-steps::before { background: var(--line); content: ""; height: 2px; left: 8%; position: absolute; right: 8%; top: 15px; }
+.sync-steps div { align-items: center; color: var(--muted); display: flex; flex-direction: column; font-size: 12px; gap: 7px; position: relative; }
+.sync-steps i { align-items: center; background: #fff; border: 2px solid var(--line); border-radius: 50%; display: flex; font-style: normal; font-weight: 800; height: 31px; justify-content: center; width: 31px; z-index: 1; }
+.sync-steps .active { color: var(--blue); font-weight: 750; }
+.sync-steps .active i { border-color: var(--blue); box-shadow: 0 0 0 4px #315cfd16; }
+.sync-steps .done { color: #18875c; }
+.sync-steps .done i { background: #18875c; border-color: #18875c; color: #fff; }
+.overall-track,.file-track { background: #e8ebf3; border-radius: 20px; height: 10px; overflow: hidden; }
+.overall-track i,.file-track i { background: var(--blue); display: block; height: 100%; transition: width .25s ease; }
+.current-download { align-items: center; display: flex; gap: 20px; justify-content: space-between; margin: 20px 0 10px; }
+.current-download span { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.current-download small { color: var(--muted); }
+.current-download strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.current-download b { color: var(--muted); flex-shrink: 0; font-size: 12px; }
+.file-track { height: 6px; }
+.sync-stats { display: grid; grid-template-columns: repeat(4, 1fr); margin: 24px 0; }
+.sync-stats span { border-right: 1px solid var(--line); color: var(--muted); font-size: 12px; padding: 0 14px; text-align: center; }
+.sync-stats span:last-child { border: 0; }
+.sync-stats strong { color: var(--ink); display: block; font-size: 19px; }
+@media(max-width:600px){.sync-stats{grid-template-columns:1fr 1fr;gap:16px}.sync-stats span:nth-child(2){border:0}.current-download{align-items:flex-start;flex-direction:column;gap:5px}}
