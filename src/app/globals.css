@@ -6,6 +6,8 @@
 /* Refined thin-stroke icon system */
 svg{flex:0 0 auto;stroke-width:1.8}
 .brand-mark svg,.brand-lock svg{width:24px;height:24px}
+.brand-mark img,.brand-lock img{width:30px;height:30px;display:block}
+.brand-mark:has(img),.brand-lock:has(img){background:#fbf7ed}
 .side-link>svg{width:22px;height:22px}
 .clay-button svg{width:15px;height:15px}
 .kpi-icon svg,.course-icon svg{width:22px;height:22px}
@@ -125,3 +127,33 @@ html,body{background:var(--cream)}
 @media(max-width:720px){.global-sidebar{left:10px;right:10px;top:auto;bottom:10px;transform:none}.with-app-sidebar{padding-bottom:88px!important}.app-shell>.app-content{grid-column:auto;width:100%}}
 @media(max-width:720px){.section-title{align-items:flex-start;flex-direction:column}.course-tools{width:100%;justify-content:stretch}.course-search{width:auto;flex:1}.course-tools .section-title a{flex:0 0 auto}}
 @media(max-width:460px){.course-tools{align-items:stretch;flex-direction:column}.course-search{width:100%}.course-tools>a{justify-content:center}}
+
+/* Touch-first mobile experience */
+@media(max-width:720px){
+  html{scroll-padding-bottom:104px}
+  body{overscroll-behavior-y:none}
+  .paper-app{padding:8px 10px calc(112px + env(safe-area-inset-bottom))}
+  .app-topbar{top:7px;min-height:60px;padding:8px 10px;border-radius:18px;box-shadow:0 4px 0 #b9c5b6,inset 0 2px 0 #fff}
+  .brand-mark{width:39px;height:39px;border-radius:12px}.brand-mark svg{width:21px;height:21px}
+  .brand-copy strong{font-size:14px}.app-topbar>.clay-button{min-width:42px;height:42px;padding:0}.app-topbar>.clay-button svg{width:18px;height:18px}.app-topbar>.clay-button{font-size:0}
+  .app-shell{padding-bottom:0}
+  .global-sidebar{bottom:max(8px,env(safe-area-inset-bottom));height:68px;padding:6px 8px;gap:4px;border-radius:22px;background:#fbf7edf2;box-shadow:0 8px 28px #332d2730,0 5px 0 #b9ad92;backdrop-filter:blur(16px)}
+  .global-sidebar .side-link{height:52px;min-width:0;max-width:none;flex:1;border-radius:15px;gap:2px}
+  .global-sidebar .side-link>svg{width:20px;height:20px}.global-sidebar .side-link small{font-size:8px}.global-sidebar .side-link b{right:calc(50% - 26px);top:-3px}
+  .page-heading{gap:12px;margin:15px 1px 17px}.page-heading>div{min-width:0}.page-heading h1{font-size:25px;line-height:1.04}.page-heading p{margin-top:5px;font-size:11px;line-height:1.4}
+  .sync-all{min-width:94px;min-height:46px;padding:9px 12px;border-radius:14px}
+  .kpi-grid{gap:8px;margin-bottom:15px}.kpi-card{min-height:68px;padding:9px;gap:8px;border-radius:17px}.kpi-icon{width:37px;height:37px;border-radius:12px}.kpi-icon svg{width:18px;height:18px}.kpi-card small{font-size:8px}.kpi-card strong{font-size:15px}
+  .section-title{gap:10px;margin:20px 1px 10px}.course-title-copy{width:100%;justify-content:space-between!important}.section-title h2{font-size:19px}
+  .course-tools{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}.course-search{height:44px;border-radius:14px}.course-tools>a{min-height:44px;padding:8px 10px;font-size:0}.course-tools>a svg{width:19px;height:19px}
+  .course-grid{grid-template-columns:1fr;gap:11px}.course-tile{min-height:0;padding:14px;gap:12px;border-radius:19px}.course-top{align-items:flex-start}.course-copy{min-height:50px}.course-copy h3{font-size:14px}.course-actions{flex-direction:row}.course-actions .clay-button{min-height:42px;width:auto;flex:1}
+  .course-pagination{position:relative;z-index:2;margin:18px 0 0;gap:5px}.course-pagination button{min-width:40px;height:40px}
+  .floating-download{right:14px;bottom:calc(88px + env(safe-area-inset-bottom));width:50px;height:50px;border-radius:16px}
+  .download-tray{top:78px;right:8px;bottom:calc(87px + env(safe-area-inset-bottom));width:calc(100vw - 16px);padding:14px;border-radius:20px}
+  .tray-close{width:38px;height:38px}.download-row{padding:11px}.download-file>span{width:39px;height:39px}
+  .toast-stack{left:10px;right:10px;bottom:calc(92px + env(safe-area-inset-bottom))}
+  .app-toast{border-radius:14px}
+}
+@media(max-width:390px){
+  .brand-copy span{display:none}.page-heading h1{font-size:23px}.page-heading p{max-width:210px}.sync-all{min-width:84px;padding:8px}
+  .kpi-card{gap:6px}.kpi-icon{width:34px;height:34px}.kpi-card strong{font-size:13px}.course-tools{grid-template-columns:1fr auto}
+}

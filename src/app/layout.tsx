@@ -5,8 +5,8 @@ import "./login-preferences.css";
 import "./sync-progress.css";
 import "./secondary-pages.css";
 
-export const metadata: Metadata = { title: "Lecture Sync", description: "Keep Moodle lecture slides available offline", manifest: "/manifest.webmanifest" };
-export const viewport: Viewport = { themeColor: "#6f8f72", width: "device-width", initialScale: 1 };
+export const metadata: Metadata = { title: "Myan Myan Down - MIIT", description: "Keep Moodle course files available offline", manifest: "/manifest.webmanifest", icons: { icon: "/myan-myan-down.svg", shortcut: "/myan-myan-down.svg" } };
+export const viewport: Viewport = { themeColor: "#6f8f72", width: "device-width", initialScale: 1, viewportFit: "cover" };
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return <html lang="en"><body>{children}</body></html>;
 }
