@@ -1,12 +1,13 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { AlertCircle, ArrowRight, BookOpen, Check, ChevronLeft, ChevronRight, CloudDownload, Download, FileText, GraduationCap, HardDrive, LayoutGrid, Library, LockKeyhole, LogOut, Pause, Play, RefreshCw, X } from "lucide-react";
+import { AlertCircle, ArrowRight, BookOpen, Check, ChevronLeft, ChevronRight, CloudDownload, Download, FileText, GraduationCap, HardDrive, LockKeyhole, LogOut, Pause, Play, RefreshCw, Search, X } from "lucide-react";
 import { db } from "@/lib/db/schema";
 import { requestPersistence, storageEstimate } from "@/lib/storage/opfs";
 import { SyncEngine, type SyncListener, type SyncState } from "@/lib/sync/engine";
 import { useLiveData } from "@/hooks/useLiveData";
 import type { Course, DownloadJob } from "@/types/models";
+import { AppSidebar } from "@/components/AppSidebar";
 
 const emptyProgress: SyncState = { running: false, paused: false, phase: "idle", completed: 0, total: 0, currentProgress: 0, downloadedBytes: 0, failed: 0, skipped: 0, queued: 0 };
 type Toast = { id: string; message: string; tone: "mint" | "pink" | "cream" };
@@ -19,6 +20,7 @@ export default function Home() {
   const [storage, setStorage] = useState({ usage: 0, quota: 0, persistent: false });
   const [trayOpen, setTrayOpen] = useState(false); const [toasts, setToasts] = useState<Toast[]>([]);
   const [coursePage, setCoursePage] = useState(1);
+  const [courseQuery, setCourseQuery] = useState("");
   const previousPhase = useRef(progress.phase);
   const resources = useLiveData(() => db.resources.toArray(), []);
   const jobs = useLiveData(() => db.downloadQueue.orderBy("createdAt").reverse().limit(12).toArray(), []);
@@ -48,9 +50,15 @@ export default function Home() {
     previousPhase.current = progress.phase;
   }, [progress.phase, progress.failed, progress.current]);
 
-  const totalCoursePages = Math.max(1, Math.ceil(courses.length / COURSE_PAGE_SIZE));
-  const visibleCourses = courses.slice((coursePage - 1) * COURSE_PAGE_SIZE, coursePage * COURSE_PAGE_SIZE);
+  const filteredCourses = useMemo(() => {
+    const query = courseQuery.trim().toLocaleLowerCase();
+    if (!query) return courses;
+    return courses.filter((course) => `${course.code} ${course.name}`.toLocaleLowerCase().includes(query));
+  }, [courses, courseQuery]);
+  const totalCoursePages = Math.max(1, Math.ceil(filteredCourses.length / COURSE_PAGE_SIZE));
+  const visibleCourses = filteredCourses.slice((coursePage - 1) * COURSE_PAGE_SIZE, coursePage * COURSE_PAGE_SIZE);
   useEffect(() => { if (coursePage > totalCoursePages) setCoursePage(totalCoursePages); }, [coursePage, totalCoursePages]);
+  useEffect(() => { setCoursePage(1); }, [courseQuery]);
 
   async function loadCourses() {
     const response = await fetch("/api/lms/courses");
@@ -89,11 +97,7 @@ export default function Home() {
     </header>
 
     <div className={`app-shell ${trayOpen ? "tray-visible" : ""}`}>
-      <aside className="app-sidebar paper-card">
-        <Link className="side-link active" href="/"><LayoutGrid/><small>Courses</small></Link>
-        <Link className="side-link" href="/library"><Library/><small>Library</small></Link>
-        <Link className="side-link" href="/downloads"><Download/><small>Downloads</small>{unfinishedJobs > 0 && <b>{unfinishedJobs}</b>}</Link>
-      </aside>
+      <AppSidebar/>
 
       <section className="app-content">
         <div className="page-heading"><div><span className="eyebrow">MY LMS</span><h1>Courses dashboard</h1><p>Find, sync and read every lecture offline.</p></div><button className="clay-button mint sync-all" disabled={!online || progress.running || !courses.length} onClick={() => void sync()}>{progress.running && !progress.courseId ? <span className="mini-spinner"/> : <RefreshCw/>}<span>{progress.running ? "Syncing..." : "Sync all"}</span></button></div>
@@ -104,10 +108,11 @@ export default function Home() {
           <Kpi label="In queue" value={unfinishedJobs} tone="pink" icon={<Download/>}/><Kpi label="Offline storage" value={formatBytes(storage.usage)} tone="ink" icon={<HardDrive/>}/>
         </div>
         {progress.phase !== "idle" && <CompactSync progress={progress}/>} 
-        <div className="section-title"><div><h2>Your courses</h2><span>{courses.length} available</span></div><Link href="/library">Open offline library <ArrowRight/></Link></div>
+        <div className="section-title"><div className="course-title-copy"><h2>Your courses</h2><span>{courseQuery ? `${filteredCourses.length} found` : `${courses.length} available`}</span></div><div className="course-tools"><label className="course-search"><Search/><input type="search" value={courseQuery} onChange={(event) => setCourseQuery(event.target.value)} placeholder="Search courses" aria-label="Search courses"/>{courseQuery && <button aria-label="Clear course search" onClick={() => setCourseQuery("")}><X/></button>}</label><Link href="/library">Open offline library <ArrowRight/></Link></div></div>
         <div className="course-grid">{visibleCourses.map((course, index) => <CourseCard key={course.id} course={course} index={(coursePage - 1) * COURSE_PAGE_SIZE + index} resources={resources.filter((resource) => resource.courseId === course.id)} busy={progress.running} active={progress.running && progress.courseId === course.id} online={online} onSync={() => void sync([course], course.id)}/>)}</div>
-        {courses.length > COURSE_PAGE_SIZE && <CoursePagination page={coursePage} total={totalCoursePages} onChange={setCoursePage}/>}
+        {filteredCourses.length > COURSE_PAGE_SIZE && <CoursePagination page={coursePage} total={totalCoursePages} onChange={setCoursePage}/>}
         {!courses.length && <div className="paper-empty">No current courses were found on the Moodle dashboard.</div>}
+        {courses.length > 0 && !filteredCourses.length && <div className="paper-empty">No courses match “{courseQuery}”. Try a course code or another name.</div>}
       </section>
 
       <DownloadTray open={trayOpen} jobs={jobs} progress={progress} onToggle={() => setTrayOpen((value) => !value)} onPause={() => engine.pause()} onResume={() => engine.resume()} onCancel={() => engine.cancel()}/>

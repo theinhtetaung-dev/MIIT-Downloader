@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { AlertCircle, ArrowLeft, Check, Clock3, Download, FileText, HardDrive } from "lucide-react";
+import { AlertCircle, Check, Clock3, Download, FileText, HardDrive } from "lucide-react";
+import { AppSidebar } from "@/components/AppSidebar";
+import { PageClouds } from "@/components/PageClouds";
 import { db } from "@/lib/db/schema";
 import { useLiveData } from "@/hooks/useLiveData";
 import type { DownloadJob } from "@/types/models";
@@ -15,9 +17,11 @@ export default function DownloadsPage() {
   const completed = jobs.filter((job) => job.status === "completed");
   const totalBytes = completed.reduce((sum, job) => sum + (job.totalBytes || resourceById.get(job.resourceId)?.fileSize || job.downloadedBytes || 0), 0);
 
-  return <main className="downloads-page">
+  return <main className="downloads-page with-app-sidebar">
+    <PageClouds/>
+    <AppSidebar/>
     <header className="downloads-header paper-card">
-      <div><Link className="back" href="/"><ArrowLeft/>Dashboard</Link><span className="eyebrow">DOWNLOAD ACTIVITY</span><h1>Downloads history</h1><p>Every course file saved by this browser, with its size and download time.</p></div>
+      <div><span className="eyebrow">DOWNLOAD ACTIVITY</span><h1>Downloads history</h1><p>Every course file saved by this browser, with its size and download time.</p></div>
       <div className="history-mark"><Download/></div>
     </header>
 

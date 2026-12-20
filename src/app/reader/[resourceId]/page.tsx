@@ -1,6 +1,8 @@
 "use client";
-import Link from "next/link"; import { use, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ChevronLeft, ChevronRight, Maximize2, ZoomIn, ZoomOut } from "lucide-react";
+import { use, useEffect, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, Maximize2, ZoomIn, ZoomOut } from "lucide-react";
+import { AppSidebar } from "@/components/AppSidebar";
+import { PageClouds } from "@/components/PageClouds";
 import { db } from "@/lib/db/schema"; import { readPdf } from "@/lib/storage/opfs";
 
 export default function Reader({ params }: { params: Promise<{ resourceId: string }> }) {
@@ -46,5 +48,5 @@ export default function Reader({ params }: { params: Promise<{ resourceId: strin
       renderTask?.cancel();
     };
   }, [pdf, page, scale, resourceId]);
-  return <main className="reader"><header><Link href="/library"><ArrowLeft/>Library</Link><strong>{title}</strong><div className="reader-controls"><button aria-label="Previous page" title="Previous page" onClick={() => setPage((v) => Math.max(1, v - 1))}><ChevronLeft/></button><span>{page} / {pages || "–"}</span><button aria-label="Next page" title="Next page" onClick={() => setPage((v) => Math.min(pages, v + 1))}><ChevronRight/></button><button aria-label="Zoom out" title="Zoom out" onClick={() => setScale((v) => Math.max(.5, v - .25))}><ZoomOut/></button><span>{Math.round(scale * 100)}%</span><button aria-label="Zoom in" title="Zoom in" onClick={() => setScale((v) => Math.min(3, v + .25))}><ZoomIn/></button><button onClick={() => document.documentElement.requestFullscreen()}><Maximize2/>Fullscreen</button></div></header>{error ? <div className="error reader-error">{error}</div> : <div className="canvas-wrap"><canvas ref={canvas}/></div>}</main>;
+  return <main className="reader with-app-sidebar"><PageClouds/><AppSidebar/><header><strong>{title}</strong><div className="reader-controls"><button aria-label="Previous page" title="Previous page" onClick={() => setPage((v) => Math.max(1, v - 1))}><ChevronLeft/></button><span>{page} / {pages || "–"}</span><button aria-label="Next page" title="Next page" onClick={() => setPage((v) => Math.min(pages, v + 1))}><ChevronRight/></button><button aria-label="Zoom out" title="Zoom out" onClick={() => setScale((v) => Math.max(.5, v - .25))}><ZoomOut/></button><span>{Math.round(scale * 100)}%</span><button aria-label="Zoom in" title="Zoom in" onClick={() => setScale((v) => Math.min(3, v + .25))}><ZoomIn/></button><button onClick={() => document.documentElement.requestFullscreen()}><Maximize2/>Fullscreen</button></div></header>{error ? <div className="error reader-error">{error}</div> : <div className="canvas-wrap"><canvas ref={canvas}/></div>}</main>;
 }
