@@ -176,3 +176,13 @@
   .canvas-wrap{padding:14px 8px 24px}.canvas-wrap canvas{max-width:100%;height:auto;box-shadow:0 5px 0 var(--edge)}
   .confirm-backdrop{padding:14px 12px calc(90px + env(safe-area-inset-bottom))}.confirm-dialog{max-height:calc(100dvh - 120px);overflow:auto;border-radius:20px}.confirm-actions .clay-button{min-height:44px}
 }
+
+/* Refined library and downloads layouts */
+.library-topbar,.downloads-header{min-height:112px}
+.library-workspace{grid-template-columns:minmax(270px,320px) minmax(0,1fr)}
+.course-rail{top:18px}.library-detail{min-width:0}.library-detail-head>div{min-width:0}.library-detail-head h2{overflow:hidden;text-overflow:ellipsis}
+.library-detail .file-row{padding:3px 0}.library-detail .file{min-width:0}.library-detail .file>span:nth-child(2){min-width:0}
+.downloads-page{overflow-x:hidden}.downloads-header,.history-stats,.history-panel{width:100%}.history-panel{overflow:hidden}.history-list{min-width:0}.history-row{min-width:0}.history-file-copy,.history-detail{min-width:0}
+@media(max-width:1120px){.history-row{grid-template-columns:48px minmax(180px,1fr) 90px 150px auto;gap:10px}.history-time strong{font-size:9px}.library-workspace{grid-template-columns:270px minmax(0,1fr)}}
+@media(max-width:900px){.library-workspace{grid-template-columns:240px minmax(0,1fr)}.library-course-card{grid-template-columns:38px minmax(0,1fr) 14px}.rail-course-icon{width:38px;height:38px}.history-row{grid-template-columns:48px minmax(0,1fr) auto}.history-time{display:flex}}
+@media(max-width:720px){.library-topbar,.downloads-header{min-height:auto}.library-workspace{grid-template-columns:1fr}.downloads-page .history-stats{width:calc(100vw - 20px)}.history-panel{overflow:visible}}
