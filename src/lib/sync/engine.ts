@@ -28,7 +28,7 @@ export class SyncEngine {
     const remoteIds = new Set<string>();
     let checked = 0, skipped = 0, queued = 0;
     for (const course of courses) {
-      this.emit({ phase: "discovering", currentCourse: course.name, current: "Finding lecture resources...", completed: checked, total: courses.length });
+      this.emit({ phase: "discovering", currentCourse: course.name, current: "Finding all course files...", completed: checked, total: courses.length });
       const response = await fetch(`/api/lms/courses/${course.id}/resources`);
       if (response.status === 401) throw new Error("Your LMS session has expired. Please log in again.");
       if (!response.ok) throw new Error(`Could not load ${course.name}.`);

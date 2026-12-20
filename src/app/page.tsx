@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { AlertCircle, ArrowRight, BookOpen, Check, CloudDownload, Download, FileText, GraduationCap, HardDrive, LayoutGrid, Library, LockKeyhole, LogOut, Pause, Play, RefreshCw, X } from "lucide-react";
+import { AlertCircle, ArrowRight, BookOpen, Check, ChevronLeft, ChevronRight, CloudDownload, Download, FileText, GraduationCap, HardDrive, LayoutGrid, Library, LockKeyhole, LogOut, Pause, Play, RefreshCw, X } from "lucide-react";
 import { db } from "@/lib/db/schema";
 import { requestPersistence, storageEstimate } from "@/lib/storage/opfs";
 import { SyncEngine, type SyncListener, type SyncState } from "@/lib/sync/engine";
@@ -10,6 +10,7 @@ import type { Course, DownloadJob } from "@/types/models";
 
 const emptyProgress: SyncState = { running: false, paused: false, phase: "idle", completed: 0, total: 0, currentProgress: 0, downloadedBytes: 0, failed: 0, skipped: 0, queued: 0 };
 type Toast = { id: string; message: string; tone: "mint" | "pink" | "cream" };
+const COURSE_PAGE_SIZE = 6;
 
 export default function Home() {
   const [authenticated, setAuthenticated] = useState<boolean | null>(null);
@@ -17,6 +18,7 @@ export default function Home() {
   const [error, setError] = useState(""); const [progress, setProgress] = useState<SyncState>(emptyProgress);
   const [storage, setStorage] = useState({ usage: 0, quota: 0, persistent: false });
   const [trayOpen, setTrayOpen] = useState(false); const [toasts, setToasts] = useState<Toast[]>([]);
+  const [coursePage, setCoursePage] = useState(1);
   const previousPhase = useRef(progress.phase);
   const resources = useLiveData(() => db.resources.toArray(), []);
   const jobs = useLiveData(() => db.downloadQueue.orderBy("createdAt").reverse().limit(12).toArray(), []);
@@ -46,6 +48,10 @@ export default function Home() {
     previousPhase.current = progress.phase;
   }, [progress.phase, progress.failed, progress.current]);
 
+  const totalCoursePages = Math.max(1, Math.ceil(courses.length / COURSE_PAGE_SIZE));
+  const visibleCourses = courses.slice((coursePage - 1) * COURSE_PAGE_SIZE, coursePage * COURSE_PAGE_SIZE);
+  useEffect(() => { if (coursePage > totalCoursePages) setCoursePage(totalCoursePages); }, [coursePage, totalCoursePages]);
+
   async function loadCourses() {
     const response = await fetch("/api/lms/courses");
     if (response.status === 401) { setAuthenticated(false); return; }
@@ -57,7 +63,7 @@ export default function Home() {
 
   async function sync(selectedCourses: Course[] = courses, courseId?: string) {
     if (!online) { notify("You are offline. Connect to the internet to sync.", "pink"); return; }
-    setError(""); setTrayOpen(true); notify(courseId ? "Scanning this course for lecture PDFs" : "Scanning all courses", "cream");
+    setError(""); setTrayOpen(true); notify(courseId ? "Scanning this course for every PDF resource" : "Scanning all course resources", "cream");
     try {
       await engine.discover(selectedCourses);
       const scannedIds = new Set(selectedCourses.map((course) => course.id)); const scannedAt = Date.now();
@@ -99,7 +105,8 @@ export default function Home() {
         </div>
         {progress.phase !== "idle" && <CompactSync progress={progress}/>} 
         <div className="section-title"><div><h2>Your courses</h2><span>{courses.length} available</span></div><Link href="/library">Open offline library <ArrowRight/></Link></div>
-        <div className="course-grid">{courses.map((course, index) => <CourseCard key={course.id} course={course} index={index} resources={resources.filter((resource) => resource.courseId === course.id)} busy={progress.running} active={progress.running && progress.courseId === course.id} online={online} onSync={() => void sync([course], course.id)}/>)}</div>
+        <div className="course-grid">{visibleCourses.map((course, index) => <CourseCard key={course.id} course={course} index={(coursePage - 1) * COURSE_PAGE_SIZE + index} resources={resources.filter((resource) => resource.courseId === course.id)} busy={progress.running} active={progress.running && progress.courseId === course.id} online={online} onSync={() => void sync([course], course.id)}/>)}</div>
+        {courses.length > COURSE_PAGE_SIZE && <CoursePagination page={coursePage} total={totalCoursePages} onChange={setCoursePage}/>}
         {!courses.length && <div className="paper-empty">No current courses were found on the Moodle dashboard.</div>}
       </section>
 
@@ -111,6 +118,10 @@ export default function Home() {
 }
 
 function Kpi({ label, value, tone, icon }: { label: string; value: string | number; tone: string; icon: React.ReactNode }) { return <article className="kpi-card paper-card"><span className={`kpi-icon ${tone}`}>{icon}</span><div><small>{label}</small><strong>{value}</strong></div></article>; }
+
+function CoursePagination({ page, total, onChange }: { page: number; total: number; onChange: (page: number) => void }) {
+  return <nav className="course-pagination" aria-label="Courses pagination"><button aria-label="Previous courses" disabled={page === 1} onClick={() => onChange(page - 1)}><ChevronLeft/></button>{Array.from({ length: total }, (_, index) => index + 1).map((item) => <button className={item === page ? "active" : ""} aria-current={item === page ? "page" : undefined} key={item} onClick={() => onChange(item)}>{item}</button>)}<button aria-label="Next courses" disabled={page === total} onClick={() => onChange(page + 1)}><ChevronRight/></button></nav>;
+}
 
 function CourseCard({ course, index, resources, busy, active, online, onSync }: { course: Course; index: number; resources: { status: string }[]; busy: boolean; active: boolean; online: boolean; onSync: () => void }) {
   const done = resources.filter((resource) => resource.status === "completed").length; const scanned = Boolean(course.lastSyncedAt);

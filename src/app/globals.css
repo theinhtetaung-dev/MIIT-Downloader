@@ -103,3 +103,11 @@ html,body{background:var(--cream)}
   .download-tray{top:84px;right:10px;bottom:92px;width:calc(100vw - 20px);max-height:none}
   .floating-download{right:18px;bottom:84px}
 }
+
+.section-title a{padding:8px 11px;border:2px solid #a7b88a;border-radius:12px;background:#e3e9d3;box-shadow:0 3px 0 #a7b88a;transition:.12s transform,.12s box-shadow}
+.section-title a:active{transform:translateY(2px);box-shadow:0 1px 0 #a7b88a}
+.course-pagination{display:flex;align-items:center;justify-content:center;gap:7px;margin:24px 0 8px}
+.course-pagination button{min-width:36px;height:36px;display:grid;place-items:center;padding:0 9px;border:2px solid var(--edge);border-radius:11px;color:var(--muted);background:var(--paper);box-shadow:0 3px 0 #b9ad92;font-size:11px;font-weight:900}
+.course-pagination button.active{color:#fff;border-color:var(--mint-dark);background:var(--mint);box-shadow:0 3px 0 var(--mint-dark)}
+.course-pagination button svg{width:15px;height:15px}
+.course-pagination button:disabled{box-shadow:none}

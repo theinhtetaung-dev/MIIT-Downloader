@@ -1,8 +1,6 @@
 import * as cheerio from "cheerio";
 import type { Course, DiscoveredSection } from "@/types/models";
 
-const lectureNames = /lecture slides?|lectures?|course materials?|learning materials?|presentations?|notes?/i;
-
 export function parseCourses(html: string, baseUrl: string): Course[] {
   const $ = cheerio.load(html);
   const seen = new Set<string>();
@@ -35,7 +33,6 @@ export function parseCourseResources(html: string, baseUrl: string): DiscoveredS
   $("li.section, section, [data-sectionid]").each((index, element) => {
     const root = $(element);
     const name = root.find(".sectionname, h2, h3, h4").first().text().replace(/\s+/g, " ").trim() || `Section ${index + 1}`;
-    if (!lectureNames.test(name)) return;
     const resources: DiscoveredSection["resources"] = [];
     root.find('a[href*="/mod/resource/view.php"]').each((_, anchor) => {
       const href = $(anchor).attr("href");

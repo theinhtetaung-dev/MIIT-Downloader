@@ -17,7 +17,7 @@ export default function DownloadsPage() {
 
   return <main className="downloads-page">
     <header className="downloads-header paper-card">
-      <div><Link className="back" href="/"><ArrowLeft/>Dashboard</Link><span className="eyebrow">DOWNLOAD ACTIVITY</span><h1>Downloads history</h1><p>Every lecture file saved by this browser, with its size and download time.</p></div>
+      <div><Link className="back" href="/"><ArrowLeft/>Dashboard</Link><span className="eyebrow">DOWNLOAD ACTIVITY</span><h1>Downloads history</h1><p>Every course file saved by this browser, with its size and download time.</p></div>
       <div className="history-mark"><Download/></div>
     </header>
 
