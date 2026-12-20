@@ -1,0 +1,72 @@
+"use client";
+
+import Link from "next/link";
+import { AlertCircle, ArrowLeft, Check, Clock3, Download, FileText, HardDrive } from "lucide-react";
+import { db } from "@/lib/db/schema";
+import { useLiveData } from "@/hooks/useLiveData";
+import type { DownloadJob } from "@/types/models";
+
+export default function DownloadsPage() {
+  const jobs = useLiveData(() => db.downloadQueue.orderBy("createdAt").reverse().toArray(), []);
+  const resources = useLiveData(() => db.resources.toArray(), []);
+  const courses = useLiveData(() => db.courses.toArray(), []);
+  const resourceById = new Map(resources.map((resource) => [resource.id, resource]));
+  const courseById = new Map(courses.map((course) => [course.id, course]));
+  const completed = jobs.filter((job) => job.status === "completed");
+  const totalBytes = completed.reduce((sum, job) => sum + (job.totalBytes || resourceById.get(job.resourceId)?.fileSize || job.downloadedBytes || 0), 0);
+
+  return <main className="downloads-page">
+    <header className="downloads-header paper-card">
+      <div><Link className="back" href="/"><ArrowLeft/>Dashboard</Link><span className="eyebrow">DOWNLOAD ACTIVITY</span><h1>Downloads history</h1><p>Every lecture file saved by this browser, with its size and download time.</p></div>
+      <div className="history-mark"><Download/></div>
+    </header>
+
+    <section className="history-stats">
+      <HistoryStat icon={<Check/>} label="Completed" value={completed.length.toString()}/>
+      <HistoryStat icon={<HardDrive/>} label="Downloaded" value={formatBytes(totalBytes)}/>
+      <HistoryStat icon={<Clock3/>} label="Latest activity" value={jobs[0] ? formatRelativeTime(jobs[0].updatedAt) : "No activity"}/>
+    </section>
+
+    <section className="history-panel paper-card">
+      <div className="history-title"><div><span className="eyebrow">LOCAL HISTORY</span><h2>All downloads</h2></div><span>{jobs.length} {jobs.length === 1 ? "file" : "files"}</span></div>
+      {jobs.length ? <div className="history-list">{jobs.map((job) => {
+        const resource = resourceById.get(job.resourceId);
+        const course = courseById.get(job.courseId);
+        const bytes = job.totalBytes || resource?.fileSize || job.downloadedBytes || 0;
+        const timestamp = resource?.downloadedAt || job.updatedAt;
+        return <article className="history-row" key={job.id}>
+          <div className={`history-file-icon ${job.status}`}>
+            {job.status === "completed" ? <FileText/> : job.status === "failed" ? <AlertCircle/> : <Download/>}
+          </div>
+          <div className="history-file-copy"><strong>{job.title}</strong><span>{course ? `${course.code} · ${course.name}` : "Lecture file"}</span></div>
+          <div className="history-detail"><small>SIZE</small><strong>{bytes ? formatBytes(bytes) : "Unknown"}</strong></div>
+          <div className="history-detail history-time"><small>DOWNLOADED</small><strong>{formatDateTime(timestamp)}</strong></div>
+          <span className={`history-status ${job.status}`}>{job.status === "completed" && <Check/>}{job.status}</span>
+        </article>;
+      })}</div> : <div className="history-empty"><Download/><h2>No downloads yet</h2><p>Return to the dashboard and sync a course. Completed files will appear here.</p><Link className="clay-button mint" href="/">Open dashboard</Link></div>}
+    </section>
+  </main>;
+}
+
+function HistoryStat({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
+  return <article className="history-stat paper-card"><span>{icon}</span><div><small>{label}</small><strong>{value}</strong></div></article>;
+}
+
+function formatBytes(value: number) {
+  if (!value) return "0 B";
+  const units = ["B", "KB", "MB", "GB"];
+  const index = Math.min(Math.floor(Math.log(value) / Math.log(1024)), units.length - 1);
+  return `${(value / 1024 ** index).toFixed(index > 1 ? 1 : 0)} ${units[index]}`;
+}
+
+function formatDateTime(value: number) {
+  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+}
+
+function formatRelativeTime(value: number) {
+  const elapsed = Date.now() - value;
+  if (elapsed < 60_000) return "Just now";
+  if (elapsed < 3_600_000) return `${Math.floor(elapsed / 60_000)}m ago`;
+  if (elapsed < 86_400_000) return `${Math.floor(elapsed / 3_600_000)}h ago`;
+  return `${Math.floor(elapsed / 86_400_000)}d ago`;
+}

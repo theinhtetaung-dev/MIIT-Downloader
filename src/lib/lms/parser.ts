@@ -7,13 +7,20 @@ export function parseCourses(html: string, baseUrl: string): Course[] {
   const $ = cheerio.load(html);
   const seen = new Set<string>();
   const courses: Course[] = [];
-  $('a[href*="/course/view.php?id="]').each((_, element) => {
+  const currentCards = $(".dashboard-card, [data-region='course-content'][data-course-id]");
+  const courseLinks = currentCards.length
+    ? currentCards.find('a[href*="/course/view.php?id="]')
+    : $('a[href*="/course/view.php?id="]');
+
+  courseLinks.each((_, element) => {
     const href = $(element).attr("href");
     if (!href) return;
     const url = new URL(href, baseUrl);
     const id = url.searchParams.get("id");
     if (!id || seen.has(id)) return;
-    const name = $(element).text().replace(/\s+/g, " ").trim();
+    const card = $(element).closest(".dashboard-card, [data-region='course-content'][data-course-id]");
+    const name = card.find("[data-region='course-name'], .coursename, .multiline").first().text().replace(/\s+/g, " ").trim()
+      || $(element).text().replace(/\s+/g, " ").trim();
     if (!name) return;
     const code = $(element).attr("data-course-code")?.trim() || name.match(/^[A-Z]{2,}\s*\d{3,}/)?.[0] || "COURSE";
     seen.add(id);

@@ -16,7 +16,7 @@ export default function Home() {
   const [courses, setCourses] = useState<Course[]>([]); const [online, setOnline] = useState(true);
   const [error, setError] = useState(""); const [progress, setProgress] = useState<SyncState>(emptyProgress);
   const [storage, setStorage] = useState({ usage: 0, quota: 0, persistent: false });
-  const [trayOpen, setTrayOpen] = useState(true); const [toasts, setToasts] = useState<Toast[]>([]);
+  const [trayOpen, setTrayOpen] = useState(false); const [toasts, setToasts] = useState<Toast[]>([]);
   const previousPhase = useRef(progress.phase);
   const resources = useLiveData(() => db.resources.toArray(), []);
   const jobs = useLiveData(() => db.downloadQueue.orderBy("createdAt").reverse().limit(12).toArray(), []);
@@ -86,7 +86,7 @@ export default function Home() {
       <aside className="app-sidebar paper-card">
         <Link className="side-link active" href="/"><LayoutGrid/><small>Courses</small></Link>
         <Link className="side-link" href="/library"><Library/><small>Library</small></Link>
-        <button className="side-link" onClick={() => setTrayOpen((value) => !value)}><Download/><small>Downloads</small>{unfinishedJobs > 0 && <b>{unfinishedJobs}</b>}</button>
+        <Link className="side-link" href="/downloads"><Download/><small>Downloads</small>{unfinishedJobs > 0 && <b>{unfinishedJobs}</b>}</Link>
       </aside>
 
       <section className="app-content">

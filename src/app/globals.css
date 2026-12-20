@@ -89,3 +89,17 @@ html,body{background:var(--cream)}
   .course-grid{grid-template-columns:1fr}
   .course-tile{min-height:220px}
 }
+
+/* Keep the console out of document flow at every desktop breakpoint. */
+.app-shell,.app-shell.tray-visible{grid-template-columns:86px minmax(0,1fr)}
+.download-tray{display:none;position:fixed;right:24px;top:108px;width:min(390px,calc(100vw - 48px));max-height:calc(100vh - 140px);z-index:75;box-shadow:0 16px 44px #4c3a2d30,0 6px 0 #b9ad92;transform-origin:top right}
+.download-tray.open{display:flex;animation:download-console-in .18s ease-out}
+.tray-close{display:grid;place-items:center}
+.floating-download{display:grid;place-items:center;right:24px;bottom:24px;z-index:70}
+@keyframes download-console-in{from{opacity:0;transform:translateY(-10px) scale(.98)}to{opacity:1;transform:none}}
+@media(max-width:1180px){.app-shell,.app-shell.tray-visible{grid-template-columns:78px minmax(0,1fr)}}
+@media(max-width:720px){
+  .app-shell,.app-shell.tray-visible{display:block}
+  .download-tray{top:84px;right:10px;bottom:92px;width:calc(100vw - 20px);max-height:none}
+  .floating-download{right:18px;bottom:84px}
+}
