@@ -25,10 +25,11 @@ export function parseCourses(html: string, baseUrl: string): Course[] {
   const $ = cheerio.load(html);
   const seen = new Set<string>();
   const courses: Course[] = [];
-  const currentCards = $(".dashboard-card, [data-region='course-content'][data-course-id]");
-  const courseLinks = currentCards.length
-    ? currentCards.find('a[href*="/course/view.php?id="]')
-    : $('a[href*="/course/view.php?id="]');
+  const currentCards = $(
+    ".dashboard-card, [data-region='course-content'][data-course-id], " +
+    "[data-region='courses-view'] .coursebox, .block_myoverview .coursebox"
+  );
+  const courseLinks = currentCards.find('a[href*="/course/view.php?id="]');
 
   courseLinks.each((_, element) => {
     const href = $(element).attr("href");
@@ -36,7 +37,7 @@ export function parseCourses(html: string, baseUrl: string): Course[] {
     const url = new URL(href, baseUrl);
     const id = url.searchParams.get("id");
     if (!id || seen.has(id)) return;
-    const card = $(element).closest(".dashboard-card, [data-region='course-content'][data-course-id]");
+    const card = $(element).closest(".dashboard-card, [data-region='course-content'][data-course-id], .coursebox");
     const name = card.find("[data-region='course-name'], .coursename, .multiline").first().text().replace(/\s+/g, " ").trim()
       || $(element).text().replace(/\s+/g, " ").trim();
     if (!name) return;

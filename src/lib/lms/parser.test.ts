@@ -3,12 +3,20 @@ import { parseCourseResources, parseCourses, parseSesskey, parseTimelineCourses 
 
 describe("Moodle parser", () => {
   it("deduplicates dashboard course links", () => {
-    const html = '<a href="/course/view.php?id=12">CSE 3012 Database</a><a href="/course/view.php?id=12">Database</a>';
+    const html = '<div class="dashboard-card" data-course-id="12"><a href="/course/view.php?id=12">CSE 3012 Database</a><a href="/course/view.php?id=12">Database</a></div>';
     expect(parseCourses(html, "https://lms.example.edu")).toEqual([{ id: "12", code: "CSE 3012", name: "CSE 3012 Database", remoteUrl: "/course/view.php?id=12" }]);
   });
   it("returns only courses rendered as current dashboard cards", () => {
     const html = '<div class="dashboard-card" data-course-id="12"><a href="/course/view.php?id=12"><span data-region="course-name">CSE 3012 Database</span></a></div><div class="past-courses"><a href="/course/view.php?id=5">CSE 1011 Old Course</a></div>';
     expect(parseCourses(html, "https://lms.example.edu")).toEqual([{ id: "12", code: "CSE 3012", name: "CSE 3012 Database", remoteUrl: "/course/view.php?id=12" }]);
+  });
+  it("excludes sidebar, future, and past course links from the dashboard fallback", () => {
+    const html = '<aside class="block_course_list"><a href="/course/view.php?id=1">CSE 1001 Sidebar</a></aside><div class="dashboard-card" data-course-id="12"><a href="/course/view.php?id=12"><span data-region="course-name">CSE 3012 Current</span></a></div><div class="future-courses"><a href="/course/view.php?id=20">CSE 4020 Future</a></div><div class="past-courses"><a href="/course/view.php?id=5">CSE 1011 Past</a></div>';
+    expect(parseCourses(html, "https://lms.example.edu").map((course) => course.id)).toEqual(["12"]);
+  });
+  it("returns no fallback courses when the dashboard has only unscoped course links", () => {
+    const html = '<aside><a href="/course/view.php?id=1">CSE 1001 My courses</a></aside><div class="past-courses"><a href="/course/view.php?id=5">CSE 1011 Past</a></div>';
+    expect(parseCourses(html, "https://lms.example.edu")).toEqual([]);
   });
   it("extracts the Moodle session key used by timeline requests", () => {
     expect(parseSesskey('<script>M.cfg = {"sesskey":"current-key","theme":"boost"};</script>')).toBe("current-key");

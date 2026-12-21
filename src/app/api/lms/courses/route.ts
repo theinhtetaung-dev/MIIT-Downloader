@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sessionFromRequest, unauthorized } from "@/lib/lms/api";
 import { lmsFetch } from "@/lib/lms/http";
-import { parseSesskey, parseTimelineCourses } from "@/lib/lms/parser";
+import { parseCourses, parseSesskey, parseTimelineCourses } from "@/lib/lms/parser";
 
 export async function GET(request: NextRequest) {
   const session = sessionFromRequest(request); if (!session) return unauthorized();
@@ -22,8 +22,5 @@ export async function GET(request: NextRequest) {
       }
     } catch { /* Older Moodle versions may not expose the timeline service. */ }
   }
-  // Dashboard markup can contain past and future courses. If Moodle's
-  // in-progress timeline is unavailable, return no courses rather than
-  // silently mixing other classifications into the result.
-  return NextResponse.json({ courses: [] });
+  return NextResponse.json({ courses: parseCourses(dashboardHtml, session.baseUrl) });
 }
