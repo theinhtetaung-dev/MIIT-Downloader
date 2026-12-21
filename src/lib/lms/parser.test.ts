@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseCourseResources, parseCourses } from "./parser";
+import { parseCourseResources, parseCourses, parseSesskey, parseTimelineCourses } from "./parser";
 
 describe("Moodle parser", () => {
   it("deduplicates dashboard course links", () => {
@@ -9,6 +9,16 @@ describe("Moodle parser", () => {
   it("returns only courses rendered as current dashboard cards", () => {
     const html = '<div class="dashboard-card" data-course-id="12"><a href="/course/view.php?id=12"><span data-region="course-name">CSE 3012 Database</span></a></div><div class="past-courses"><a href="/course/view.php?id=5">CSE 1011 Old Course</a></div>';
     expect(parseCourses(html, "https://lms.example.edu")).toEqual([{ id: "12", code: "CSE 3012", name: "CSE 3012 Database", remoteUrl: "/course/view.php?id=12" }]);
+  });
+  it("extracts the Moodle session key used by timeline requests", () => {
+    expect(parseSesskey('<script>M.cfg = {"sesskey":"current-key","theme":"boost"};</script>')).toBe("current-key");
+  });
+  it("maps only courses returned by the in-progress timeline response", () => {
+    const payload = [{ error: false, data: { courses: [{ id: 12, fullname: "Database Systems II", shortname: "CSE 3011", viewurl: "https://lms.example.edu/course/view.php?id=12" }] } }];
+    expect(parseTimelineCourses(payload, "https://lms.example.edu")).toEqual([{ id: "12", code: "CSE 3011", name: "Database Systems II", remoteUrl: "/course/view.php?id=12" }]);
+  });
+  it("keeps an empty in-progress course list instead of falling back to all courses", () => {
+    expect(parseTimelineCourses([{ error: false, data: { courses: [] } }], "https://lms.example.edu")).toEqual([]);
   });
   it("extracts resource links from every course section", () => {
     const html = '<li class="section"><h3>Lecture Slides</h3><a href="/mod/resource/view.php?id=7"><span class="instancename">Lecture 1<span> File</span></span></a></li><li class="section"><h3>Assignments</h3><a href="/mod/resource/view.php?id=8">Task</a></li>';

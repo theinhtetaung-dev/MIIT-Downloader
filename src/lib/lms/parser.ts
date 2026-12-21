@@ -1,6 +1,26 @@
 import * as cheerio from "cheerio";
 import type { Course, DiscoveredSection } from "@/types/models";
 
+export function parseSesskey(html: string) {
+  return html.match(/["']sesskey["']\s*:\s*["']([^"']+)["']/)?.[1];
+}
+
+export function parseTimelineCourses(payload: unknown, baseUrl: string): Course[] | null {
+  if (!Array.isArray(payload) || !payload.length) return null;
+  const response = payload[0] as { error?: boolean; data?: { courses?: unknown[] } };
+  if (response.error || !Array.isArray(response.data?.courses)) return null;
+  return response.data.courses.flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const course = item as { id?: number | string; fullname?: string; shortname?: string; viewurl?: string };
+    const id = String(course.id ?? "").trim();
+    const name = course.fullname?.trim();
+    if (!id || !name) return [];
+    const url = new URL(course.viewurl || `/course/view.php?id=${encodeURIComponent(id)}`, baseUrl);
+    const code = course.shortname?.trim() || name.match(/^[A-Z]{2,}\s*\d{3,}/)?.[0] || "COURSE";
+    return [{ id, code, name, remoteUrl: url.pathname + url.search }];
+  });
+}
+
 export function parseCourses(html: string, baseUrl: string): Course[] {
   const $ = cheerio.load(html);
   const seen = new Set<string>();

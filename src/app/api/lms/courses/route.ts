@@ -1,11 +1,26 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sessionFromRequest, unauthorized } from "@/lib/lms/api";
 import { lmsFetch } from "@/lib/lms/http";
-import { parseCourses } from "@/lib/lms/parser";
+import { parseCourses, parseSesskey, parseTimelineCourses } from "@/lib/lms/parser";
 
 export async function GET(request: NextRequest) {
   const session = sessionFromRequest(request); if (!session) return unauthorized();
   const response = await lmsFetch(session.baseUrl, "/my/", session.cookie, { redirect: "follow" });
   if (response.url.includes("/login/")) return unauthorized();
-  return NextResponse.json({ courses: parseCourses(await response.text(), session.baseUrl) });
+  const dashboardHtml = await response.text();
+  const sesskey = parseSesskey(dashboardHtml);
+  if (sesskey) {
+    try {
+      const timelineResponse = await lmsFetch(session.baseUrl, `/lib/ajax/service.php?sesskey=${encodeURIComponent(sesskey)}&info=core_course_get_enrolled_courses_by_timeline_classification`, session.cookie, {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/json" },
+        body: JSON.stringify([{ index: 0, methodname: "core_course_get_enrolled_courses_by_timeline_classification", args: { offset: 0, limit: 0, classification: "inprogress", sort: "fullname", customfieldname: "", customfieldvalue: "" } }])
+      });
+      if (timelineResponse.ok) {
+        const courses = parseTimelineCourses(await timelineResponse.json(), session.baseUrl);
+        if (courses) return NextResponse.json({ courses });
+      }
+    } catch { /* Fall back for Moodle versions without the timeline service. */ }
+  }
+  return NextResponse.json({ courses: parseCourses(dashboardHtml, session.baseUrl) });
 }
