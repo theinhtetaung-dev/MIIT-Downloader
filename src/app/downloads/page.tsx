@@ -18,6 +18,7 @@ export default function DownloadsPage() {
   const courses = useLiveData(() => db.courses.toArray(), []);
   const resourceById = new Map(resources.map((resource) => [resource.id, resource]));
   const courseById = new Map(courses.map((course) => [course.id, course]));
+  const active = jobs.filter((job) => job.status !== "completed");
   const completed = jobs.filter((job) => job.status === "completed");
   const totalBytes = completed.reduce((sum, job) => sum + (job.totalBytes || resourceById.get(job.resourceId)?.fileSize || job.downloadedBytes || 0), 0);
 
@@ -29,6 +30,21 @@ export default function DownloadsPage() {
     try { await savePdfToDownloads(resource.localStorageKey, resource.filename || `${job.title}.pdf`); }
     catch (reason) { setSaveError(reason instanceof Error ? reason.message : "The file could not be saved to Downloads."); }
     finally { setSavingId(undefined); }
+  }
+
+  function renderJob(job: DownloadJob) {
+    const resource = resourceById.get(job.resourceId);
+    const course = courseById.get(job.courseId);
+    const bytes = job.totalBytes || resource?.fileSize || job.downloadedBytes || 0;
+    const timestamp = resource?.downloadedAt || job.updatedAt;
+    const percent = job.totalBytes ? Math.min(100, Math.round(job.downloadedBytes / job.totalBytes * 100)) : job.progress;
+    return <article className="history-row" key={job.id}>
+      <div className={`history-file-icon ${job.status}`}>{job.status === "completed" ? <FileText/> : job.status === "failed" ? <AlertCircle/> : <Download/>}</div>
+      <div className="history-file-copy"><strong>{job.title}</strong><span>{course ? `${course.code} · ${course.name}` : "Lecture file"}</span>{job.status !== "completed" && <div className="history-progress"><i className={job.status === "failed" ? "failed" : ""} style={{ width: `${percent}%` }}/></div>}</div>
+      <div className="history-detail"><small>SIZE</small><strong>{bytes ? formatBytes(bytes) : "Unknown"}</strong></div>
+      <div className="history-detail history-time"><small>{job.status === "completed" ? "DOWNLOADED" : "UPDATED"}</small><strong>{formatDateTime(timestamp)}</strong></div>
+      {job.status === "completed" && resource?.localStorageKey ? <button className="history-save" disabled={savingId === job.id} onClick={() => void saveToDownloads(job)}>{savingId === job.id ? <span className="mini-spinner"/> : <Download/>}<span>Save</span></button> : <span className={`history-status ${job.status}`}>{statusLabel(job)}{job.status === "downloading" && ` ${percent}%`}</span>}
+    </article>;
   }
 
   return <main className="downloads-page with-app-sidebar">
@@ -46,25 +62,13 @@ export default function DownloadsPage() {
     </section>
 
     <section className="history-panel paper-card">
-      <div className="history-title"><div><span className="eyebrow">LOCAL HISTORY</span><h2>All downloads</h2></div><span>{jobs.length} {jobs.length === 1 ? "file" : "files"}</span></div>
-      {saveError && <div className="history-save-error">{saveError}</div>}{jobs.length ? <div className="history-list">{jobs.map((job) => {
-        const resource = resourceById.get(job.resourceId);
-        const course = courseById.get(job.courseId);
-        const bytes = job.totalBytes || resource?.fileSize || job.downloadedBytes || 0;
-        const timestamp = resource?.downloadedAt || job.updatedAt;
-        return <article className="history-row" key={job.id}>
-          <div className={`history-file-icon ${job.status}`}>
-            {job.status === "completed" ? <FileText/> : job.status === "failed" ? <AlertCircle/> : <Download/>}
-          </div>
-          <div className="history-file-copy"><strong>{job.title}</strong><span>{course ? `${course.code} · ${course.name}` : "Lecture file"}</span></div>
-          <div className="history-detail"><small>SIZE</small><strong>{bytes ? formatBytes(bytes) : "Unknown"}</strong></div>
-          <div className="history-detail history-time"><small>DOWNLOADED</small><strong>{formatDateTime(timestamp)}</strong></div>
-          {job.status === "completed" && resource?.localStorageKey ? <button className="history-save" disabled={savingId === job.id} onClick={() => void saveToDownloads(job)}>{savingId === job.id ? <span className="mini-spinner"/> : <Download/>}<span>Save</span></button> : <span className={`history-status ${job.status}`}>{job.status === "completed" && <Check/>}{job.status}</span>}
-        </article>;
-      })}</div> : <div className="history-empty"><Download/><h2>No downloads yet</h2><p>Return to the dashboard and sync a course. Completed files will appear here.</p><Link className="clay-button mint" href="/">Open dashboard</Link></div>}
+      <div className="history-title"><div><span className="eyebrow">LOCAL HISTORY</span><h2>Download activity</h2></div><span>{jobs.length} {jobs.length === 1 ? "file" : "files"}</span></div>
+      {saveError && <div className="history-save-error">{saveError}</div>}{jobs.length ? <div className="history-list">{active.length > 0 && <section className="history-group"><h3>Downloading <span>{active.length}</span></h3>{active.map(renderJob)}</section>}{completed.length > 0 && <section className="history-group"><h3>Downloaded <span>{completed.length}</span></h3>{completed.map(renderJob)}</section>}</div> : <div className="history-empty"><Download/><h2>No downloads yet</h2><p>Return to the dashboard and sync a course. Completed files will appear here.</p><Link className="clay-button mint" href="/">Open dashboard</Link></div>}
     </section>
   </main>;
 }
+
+function statusLabel(job: DownloadJob) { return job.status === "pending" ? "Queued" : job.status === "completed" ? "Downloaded" : job.status === "downloading" ? "Downloading" : job.status === "paused" ? "Paused" : "Failed"; }
 
 function HistoryStat({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
   return <article className="history-stat paper-card"><span>{icon}</span><div><small>{label}</small><strong>{value}</strong></div></article>;

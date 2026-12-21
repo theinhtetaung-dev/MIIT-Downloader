@@ -58,6 +58,7 @@
 .history-title h2 { margin: 4px 0 0; font-size: 20px; }
 .history-title>span { padding: 6px 10px; border: 2px solid var(--edge); border-radius: 999px; color: var(--muted); background: var(--paper-2); font-size: 10px; font-weight: 900; }
 .history-list { display: flex; flex-direction: column; }
+.history-group+ .history-group{margin-top:18px;padding-top:18px;border-top:2px solid var(--edge)}.history-group>h3{display:flex;align-items:center;gap:7px;margin:14px 3px 3px;color:var(--ink);font-size:13px}.history-group>h3 span{min-width:22px;padding:3px 7px;border-radius:999px;color:var(--muted);background:var(--paper-2);font-size:9px;text-align:center}.history-progress{height:7px;margin-top:4px;overflow:hidden;border:1px solid var(--edge);border-radius:999px;background:var(--paper-2)}.history-progress i{display:block;height:100%;border-radius:999px;background:var(--mint-dark);transition:width .25s}.history-progress i.failed{background:var(--pink-dark)}
 .history-row { display: grid; grid-template-columns: 48px minmax(220px, 1fr) 110px 190px auto; align-items: center; gap: 14px; padding: 14px 3px; border-bottom: 1px solid var(--edge); }
 .history-row:last-child { border-bottom: 0; }
 .history-file-icon { width: 42px; height: 42px; display: grid; place-items: center; border: 2px solid #a7b88a; border-radius: 13px; color: #4f6f54; background: #dfe4c9; }

@@ -123,6 +123,7 @@ html,body{background:var(--cream)}
 .course-search button svg{width:13px;height:13px}
 .offline-library-link>svg:first-child{width:16px;height:16px}.offline-library-link>svg:last-child{width:15px;height:15px}.offline-library-link span{white-space:nowrap}
 .download-tray .job-list{min-height:0;flex:1;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;scrollbar-gutter:stable}
+.download-group{display:flex;flex-direction:column;gap:8px}.download-group+.download-group{margin-top:8px;padding-top:12px;border-top:2px solid var(--edge)}.download-group-title{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;padding:5px 3px;background:#f9fbf6;color:var(--muted);font-size:9px;letter-spacing:.08em;text-transform:uppercase}.download-group-title span{min-width:20px;padding:2px 6px;border-radius:999px;background:var(--paper-2);text-align:center}.download-file>div{flex:1}.download-file>b{flex:0 0 auto;font-size:9px}.app-shell.tray-visible+.floating-download{display:none}
 
 .global-sidebar{position:fixed;left:20px;top:50%;z-index:80;transform:translateY(-50%)}
 .app-shell>.app-content{grid-column:2;min-width:0}
@@ -150,7 +151,7 @@ html,body{background:var(--cream)}
   .course-grid{grid-template-columns:1fr;gap:11px}.course-tile{min-height:0;padding:14px;gap:12px;border-radius:19px}.course-top{align-items:flex-start}.course-copy{min-height:50px}.course-copy h3{font-size:14px}.course-actions{flex-direction:row}.course-actions .clay-button{min-height:42px;width:auto;flex:1}
   .course-pagination{position:relative;z-index:2;margin:18px 0 0;gap:5px}.course-pagination button{min-width:40px;height:40px}
   .floating-download{right:14px;bottom:calc(88px + env(safe-area-inset-bottom));width:50px;height:50px;border-radius:16px}
-  .download-tray{top:78px;right:8px;bottom:calc(87px + env(safe-area-inset-bottom));width:calc(100vw - 16px);height:auto;max-height:none;padding:14px;border-radius:20px}
+  .download-tray{top:78px;right:8px;bottom:calc(87px + env(safe-area-inset-bottom));width:calc(100vw - 16px);height:auto;max-height:none;min-height:0;padding:14px;border-radius:20px;overflow:hidden}.download-tray .job-list{height:0;max-height:100%;padding-bottom:18px}
   .tray-close{width:38px;height:38px}.download-row{padding:11px}.download-file>span{width:39px;height:39px}
   .toast-stack{left:10px;right:10px;bottom:calc(92px + env(safe-area-inset-bottom))}
   .app-toast{border-radius:14px}
