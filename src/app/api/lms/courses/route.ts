@@ -14,7 +14,15 @@ export async function GET(request: NextRequest) {
       const timelineResponse = await lmsFetch(session.baseUrl, `/lib/ajax/service.php?sesskey=${encodeURIComponent(sesskey)}&info=core_course_get_enrolled_courses_by_timeline_classification`, session.cookie, {
         method: "POST",
         headers: { "content-type": "application/json", accept: "application/json" },
-        body: JSON.stringify([{ index: 0, methodname: "core_course_get_enrolled_courses_by_timeline_classification", args: { offset: 0, limit: 0, classification: "inprogress", sort: "fullname", customfieldname: "", customfieldvalue: "" } }])
+        body: JSON.stringify([{ index: 0, methodname: "core_course_get_enrolled_courses_by_timeline_classification", args: {
+          offset: 0,
+          limit: 0,
+          classification: "inprogress",
+          sort: "fullname",
+          customfieldname: "",
+          customfieldvalue: "",
+          requiredfields: ["id", "fullname", "shortname", "showcoursecategory", "showshortname", "visible", "enddate"]
+        } }])
       });
       if (timelineResponse.ok) {
         const courses = parseTimelineCourses(await timelineResponse.json(), session.baseUrl);
