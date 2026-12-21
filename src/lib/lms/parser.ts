@@ -26,6 +26,7 @@ export function parseCourses(html: string, baseUrl: string): Course[] {
   const seen = new Set<string>();
   const courses: Course[] = [];
   const currentCards = $(
+    "#courses-view-in-progress .courses-view-course-item, " +
     ".dashboard-card, [data-region='course-content'][data-course-id], " +
     "[data-region='courses-view'] .coursebox, .block_myoverview .coursebox"
   );
@@ -37,8 +38,8 @@ export function parseCourses(html: string, baseUrl: string): Course[] {
     const url = new URL(href, baseUrl);
     const id = url.searchParams.get("id");
     if (!id || seen.has(id)) return;
-    const card = $(element).closest(".dashboard-card, [data-region='course-content'][data-course-id], .coursebox");
-    const name = card.find("[data-region='course-name'], .coursename, .multiline").first().text().replace(/\s+/g, " ").trim()
+    const card = $(element).closest(".courses-view-course-item, .dashboard-card, [data-region='course-content'][data-course-id], .coursebox");
+    const name = card.find("[data-region='course-name'], .coursename, .multiline, h5").first().text().replace(/\s+/g, " ").trim()
       || $(element).text().replace(/\s+/g, " ").trim();
     if (!name) return;
     const code = $(element).attr("data-course-code")?.trim() || name.match(/^[A-Z]{2,}\s*\d{3,}/)?.[0] || "COURSE";

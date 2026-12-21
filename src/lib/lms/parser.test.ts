@@ -18,6 +18,10 @@ describe("Moodle parser", () => {
     const html = '<aside><a href="/course/view.php?id=1">CSE 1001 My courses</a></aside><div class="past-courses"><a href="/course/view.php?id=5">CSE 1011 Past</a></div>';
     expect(parseCourses(html, "https://lms.example.edu")).toEqual([]);
   });
+  it("reads only MIIT in-progress cards and excludes its past tab", () => {
+    const html = '<div id="myoverview_courses_view_in_progress"><div id="courses-view-in-progress"><div class="courses-view-course-item"><a href="/course/view.php?id=1536"></a><h5><a href="/course/view.php?id=1536">CSE 3011 - Database Systems II Lab</a></h5></div></div></div><div id="myoverview_courses_view_past"><div id="courses-view-past"><div class="courses-view-course-item"><h5><a href="/course/view.php?id=1283">ECE 2031 Old Course</a></h5></div></div></div>';
+    expect(parseCourses(html, "https://lms.example.edu")).toEqual([{ id: "1536", code: "CSE 3011", name: "CSE 3011 - Database Systems II Lab", remoteUrl: "/course/view.php?id=1536" }]);
+  });
   it("extracts the Moodle session key used by timeline requests", () => {
     expect(parseSesskey('<script>M.cfg = {"sesskey":"current-key","theme":"boost"};</script>')).toBe("current-key");
   });
