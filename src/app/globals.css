@@ -94,7 +94,7 @@ html,body{background:var(--cream)}
 
 /* Keep the console out of document flow at every desktop breakpoint. */
 .app-shell,.app-shell.tray-visible{grid-template-columns:86px minmax(0,1fr)}
-.download-tray{display:none;position:fixed;right:24px;top:108px;width:min(390px,calc(100vw - 48px));max-height:calc(100vh - 140px);z-index:75;box-shadow:0 16px 44px #4c3a2d30,0 6px 0 #b9ad92;transform-origin:top right}
+.download-tray{display:none;position:fixed;right:24px;top:108px;width:min(390px,calc(100vw - 48px));height:min(640px,calc(100dvh - 140px));max-height:calc(100dvh - 140px);min-height:0;z-index:75;box-shadow:0 16px 44px #4c3a2d30,0 6px 0 #b9ad92;transform-origin:top right}
 .download-tray.open{display:flex;animation:download-console-in .18s ease-out}
 .tray-close{display:grid;place-items:center}
 .floating-download{display:grid;place-items:center;right:24px;bottom:24px;z-index:70}
@@ -122,7 +122,7 @@ html,body{background:var(--cream)}
 .course-search button{width:25px;height:25px;display:grid;place-items:center;flex:0 0 auto;padding:0;border:0;border-radius:8px;color:var(--muted);background:var(--paper-2)}
 .course-search button svg{width:13px;height:13px}
 .offline-library-link>svg:first-child{width:16px;height:16px}.offline-library-link>svg:last-child{width:15px;height:15px}.offline-library-link span{white-space:nowrap}
-.download-tray .job-list{min-height:0;flex:1;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+.download-tray .job-list{min-height:0;flex:1;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;scrollbar-gutter:stable}
 
 .global-sidebar{position:fixed;left:20px;top:50%;z-index:80;transform:translateY(-50%)}
 .app-shell>.app-content{grid-column:2;min-width:0}
@@ -150,7 +150,7 @@ html,body{background:var(--cream)}
   .course-grid{grid-template-columns:1fr;gap:11px}.course-tile{min-height:0;padding:14px;gap:12px;border-radius:19px}.course-top{align-items:flex-start}.course-copy{min-height:50px}.course-copy h3{font-size:14px}.course-actions{flex-direction:row}.course-actions .clay-button{min-height:42px;width:auto;flex:1}
   .course-pagination{position:relative;z-index:2;margin:18px 0 0;gap:5px}.course-pagination button{min-width:40px;height:40px}
   .floating-download{right:14px;bottom:calc(88px + env(safe-area-inset-bottom));width:50px;height:50px;border-radius:16px}
-  .download-tray{top:78px;right:8px;bottom:calc(87px + env(safe-area-inset-bottom));width:calc(100vw - 16px);padding:14px;border-radius:20px}
+  .download-tray{top:78px;right:8px;bottom:calc(87px + env(safe-area-inset-bottom));width:calc(100vw - 16px);height:auto;max-height:none;padding:14px;border-radius:20px}
   .tray-close{width:38px;height:38px}.download-row{padding:11px}.download-file>span{width:39px;height:39px}
   .toast-stack{left:10px;right:10px;bottom:calc(92px + env(safe-area-inset-bottom))}
   .app-toast{border-radius:14px}
