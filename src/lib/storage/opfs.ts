@@ -11,6 +11,18 @@ export async function writePdf(key: string, blob: Blob) {
   try { await writable.write(blob); await writable.close(); } catch (error) { await writable.abort(); throw error; }
 }
 export async function readPdf(key: string) { return (await (await root()).getFileHandle(key)).getFile(); }
+export async function savePdfToDownloads(key: string, filename: string) {
+  const file = await readPdf(key);
+  const url = URL.createObjectURL(file);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.style.display = "none";
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+}
 export async function deletePdf(key: string) {
   const directory = await root();
   try { await directory.removeEntry(key); } catch (error) {

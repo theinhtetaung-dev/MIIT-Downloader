@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { AlertCircle, Check, Clock3, Download, FileText, HardDrive } from "lucide-react";
 import { AppSidebar } from "@/components/AppSidebar";
@@ -7,8 +8,11 @@ import { PageClouds } from "@/components/PageClouds";
 import { db } from "@/lib/db/schema";
 import { useLiveData } from "@/hooks/useLiveData";
 import type { DownloadJob } from "@/types/models";
+import { savePdfToDownloads } from "@/lib/storage/opfs";
 
 export default function DownloadsPage() {
+  const [savingId, setSavingId] = useState<string>();
+  const [saveError, setSaveError] = useState("");
   const jobs = useLiveData(() => db.downloadQueue.orderBy("createdAt").reverse().toArray(), []);
   const resources = useLiveData(() => db.resources.toArray(), []);
   const courses = useLiveData(() => db.courses.toArray(), []);
@@ -16,6 +20,16 @@ export default function DownloadsPage() {
   const courseById = new Map(courses.map((course) => [course.id, course]));
   const completed = jobs.filter((job) => job.status === "completed");
   const totalBytes = completed.reduce((sum, job) => sum + (job.totalBytes || resourceById.get(job.resourceId)?.fileSize || job.downloadedBytes || 0), 0);
+
+  async function saveToDownloads(job: DownloadJob) {
+    const resource = resourceById.get(job.resourceId);
+    if (!resource?.localStorageKey) return;
+    setSavingId(job.id);
+    setSaveError("");
+    try { await savePdfToDownloads(resource.localStorageKey, resource.filename || `${job.title}.pdf`); }
+    catch (reason) { setSaveError(reason instanceof Error ? reason.message : "The file could not be saved to Downloads."); }
+    finally { setSavingId(undefined); }
+  }
 
   return <main className="downloads-page with-app-sidebar">
     <PageClouds/>
@@ -33,7 +47,7 @@ export default function DownloadsPage() {
 
     <section className="history-panel paper-card">
       <div className="history-title"><div><span className="eyebrow">LOCAL HISTORY</span><h2>All downloads</h2></div><span>{jobs.length} {jobs.length === 1 ? "file" : "files"}</span></div>
-      {jobs.length ? <div className="history-list">{jobs.map((job) => {
+      {saveError && <div className="history-save-error">{saveError}</div>}{jobs.length ? <div className="history-list">{jobs.map((job) => {
         const resource = resourceById.get(job.resourceId);
         const course = courseById.get(job.courseId);
         const bytes = job.totalBytes || resource?.fileSize || job.downloadedBytes || 0;
@@ -45,7 +59,7 @@ export default function DownloadsPage() {
           <div className="history-file-copy"><strong>{job.title}</strong><span>{course ? `${course.code} · ${course.name}` : "Lecture file"}</span></div>
           <div className="history-detail"><small>SIZE</small><strong>{bytes ? formatBytes(bytes) : "Unknown"}</strong></div>
           <div className="history-detail history-time"><small>DOWNLOADED</small><strong>{formatDateTime(timestamp)}</strong></div>
-          <span className={`history-status ${job.status}`}>{job.status === "completed" && <Check/>}{job.status}</span>
+          {job.status === "completed" && resource?.localStorageKey ? <button className="history-save" disabled={savingId === job.id} onClick={() => void saveToDownloads(job)}>{savingId === job.id ? <span className="mini-spinner"/> : <Download/>}<span>Save</span></button> : <span className={`history-status ${job.status}`}>{job.status === "completed" && <Check/>}{job.status}</span>}
         </article>;
       })}</div> : <div className="history-empty"><Download/><h2>No downloads yet</h2><p>Return to the dashboard and sync a course. Completed files will appear here.</p><Link className="clay-button mint" href="/">Open dashboard</Link></div>}
     </section>
