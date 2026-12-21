@@ -122,6 +122,7 @@ html,body{background:var(--cream)}
 .course-search button{width:25px;height:25px;display:grid;place-items:center;flex:0 0 auto;padding:0;border:0;border-radius:8px;color:var(--muted);background:var(--paper-2)}
 .course-search button svg{width:13px;height:13px}
 .offline-library-link>svg:first-child{width:16px;height:16px}.offline-library-link>svg:last-child{width:15px;height:15px}.offline-library-link span{white-space:nowrap}
+.download-tray .job-list{min-height:0;flex:1;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
 
 .global-sidebar{position:fixed;left:20px;top:50%;z-index:80;transform:translateY(-50%)}
 .app-shell>.app-content{grid-column:2;min-width:0}

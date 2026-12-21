@@ -50,6 +50,24 @@ export default function Home() {
     previousPhase.current = progress.phase;
   }, [progress.phase, progress.failed, progress.current]);
 
+  useEffect(() => {
+    if (!trayOpen) return;
+    const scrollY = window.scrollY;
+    const { style } = document.body;
+    const previous = { overflow: style.overflow, position: style.position, top: style.top, width: style.width };
+    style.overflow = "hidden";
+    style.position = "fixed";
+    style.top = `-${scrollY}px`;
+    style.width = "100%";
+    return () => {
+      style.overflow = previous.overflow;
+      style.position = previous.position;
+      style.top = previous.top;
+      style.width = previous.width;
+      window.scrollTo(0, scrollY);
+    };
+  }, [trayOpen]);
+
   const filteredCourses = useMemo(() => {
     const query = courseQuery.trim().toLocaleLowerCase();
     if (!query) return courses;
@@ -140,7 +158,7 @@ function CompactSync({ progress }: { progress: SyncState }) {
 }
 
 function DownloadTray({ open, jobs, progress, onToggle, onPause, onResume, onCancel }: { open: boolean; jobs: DownloadJob[]; progress: SyncState; onToggle: () => void; onPause: () => void; onResume: () => void; onCancel: () => void }) {
-  return <aside className={`download-tray paper-card ${open ? "open" : ""}`}><div className="tray-head"><div><span className="eyebrow">LIVE CONSOLE</span><h2>Downloads</h2></div><button className="tray-close" aria-label="Close downloads" title="Close downloads" onClick={onToggle}><X/></button></div><div className="tray-controls"><span className={`status-badge ${progress.running ? "active" : ""}`}>{progress.paused ? "PAUSED" : progress.running ? "SYNCING" : "IDLE"}</span>{progress.running && <><button onClick={progress.paused ? onResume : onPause}>{progress.paused ? <Play/> : <Pause/>}{progress.paused ? "Resume" : "Pause"}</button><button onClick={onCancel}><X/>Cancel</button></>}</div><div className="job-list">{jobs.length ? jobs.map((job) => <DownloadRow key={job.id} job={job}/>) : <div className="tray-empty"><span><CloudDownload/></span><strong>No downloads yet</strong><p>Sync a course and every file will appear here.</p></div>}</div></aside>;
+  return <aside className={`download-tray paper-card ${open ? "open" : ""}`} role="dialog" aria-modal={open || undefined} aria-label="Downloads"><div className="tray-head"><div><span className="eyebrow">LIVE CONSOLE</span><h2>Downloads</h2></div><button className="tray-close" aria-label="Close downloads" title="Close downloads" onClick={onToggle}><X/></button></div><div className="tray-controls"><span className={`status-badge ${progress.running ? "active" : ""}`}>{progress.paused ? "PAUSED" : progress.running ? "SYNCING" : "IDLE"}</span>{progress.running && <><button onClick={progress.paused ? onResume : onPause}>{progress.paused ? <Play/> : <Pause/>}{progress.paused ? "Resume" : "Pause"}</button><button onClick={onCancel}><X/>Cancel</button></>}</div><div className="job-list">{jobs.length ? jobs.map((job) => <DownloadRow key={job.id} job={job}/>) : <div className="tray-empty"><span><CloudDownload/></span><strong>No downloads yet</strong><p>Sync a course and every file will appear here.</p></div>}</div></aside>;
 }
 
 function DownloadRow({ job }: { job: DownloadJob }) { return <article className="download-row"><div className="download-file"><span className={job.status === "completed" ? "done" : ""}>{job.status === "completed" ? <Check/> : <FileText/>}</span><div><strong>{job.title}</strong><small>{job.status === "downloading" ? `${formatBytes(job.downloadedBytes)}${job.totalBytes ? ` of ${formatBytes(job.totalBytes)}` : ""}` : job.status}</small></div></div><div className="clay-track"><i className={job.status === "failed" ? "failed" : ""} style={{ width: `${job.status === "completed" ? 100 : job.progress}%` }}/></div></article>; }
