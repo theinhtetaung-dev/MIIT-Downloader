@@ -169,3 +169,17 @@ html,body{background:var(--cream)}
 .password-field>button:hover{color:var(--mint-dark);background:#dfe4c9}.password-field>button:focus-visible{outline:3px solid #a7b88a66}.password-field>button svg{width:18px;height:18px}
 @media(max-width:980px){.section-title{grid-template-columns:1fr}.course-tools{justify-content:space-between}.course-search{width:min(420px,100%);flex:1}}
 @media(max-width:720px){.section-title{display:flex}.course-tools{display:grid}.password-field>button{width:40px;height:40px}.clay-login .password-field input{padding-right:52px}}
+
+/* Keep the mobile course search within its column. */
+@media(max-width:720px){
+  .section-title>.course-tools{width:100%;min-width:0;grid-template-columns:minmax(0,1fr)}
+  .course-tools>.course-search{width:100%;min-width:0;max-width:none}
+  .course-search input{min-width:0;flex:1}
+}
+
+/* Let the notification/download panel scroll within the visible viewport. */
+.download-tray.open{min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+.download-tray .job-list{height:auto;min-height:0;flex:0 0 auto;overflow:visible}
+@media(max-width:720px){
+  .download-tray.open{top:78px;bottom:calc(87px + env(safe-area-inset-bottom));height:auto;max-height:none}
+}
