@@ -1,31 +1,30 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { AlertCircle, ArrowRight, BookOpen, Check, ChevronLeft, ChevronRight, CloudDownload, Download, Eye, EyeOff, FileText, HardDrive, LockKeyhole, LogOut, Pause, Play, RefreshCw, Search, X } from "lucide-react";
+import { AlertCircle, ArrowRight, BookOpen, Check, ChevronLeft, ChevronRight, Download, Eye, EyeOff, HardDrive, LockKeyhole, LogOut, RefreshCw, Search, X } from "lucide-react";
 import { db } from "@/lib/db/schema";
 import { requestPersistence, storageEstimate } from "@/lib/storage/opfs";
-import { SyncEngine, type SyncListener, type SyncState } from "@/lib/sync/engine";
-import { useLiveData } from "@/hooks/useLiveData";
-import type { Course, DownloadJob } from "@/types/models";
+import { syncEngine, type SyncState } from "@/lib/sync/engine";
+import { useLiveData, useSyncState } from "@/hooks/useLiveData";
+import type { Course } from "@/types/models";
 import { AppSidebar } from "@/components/AppSidebar";
 
-const emptyProgress: SyncState = { running: false, paused: false, phase: "idle", completed: 0, total: 0, currentProgress: 0, downloadedBytes: 0, failed: 0, skipped: 0, queued: 0 };
 type Toast = { id: string; message: string; tone: "mint" | "pink" | "cream" };
 const COURSE_PAGE_SIZE = 6;
 
 export default function Home() {
   const [authenticated, setAuthenticated] = useState<boolean | null>(null);
   const [courses, setCourses] = useState<Course[]>([]); const [online, setOnline] = useState(true);
-  const [error, setError] = useState(""); const [progress, setProgress] = useState<SyncState>(emptyProgress);
+  const [error, setError] = useState("");
+  const progress = useSyncState();
   const [storage, setStorage] = useState({ usage: 0, quota: 0, persistent: false });
-  const [trayOpen, setTrayOpen] = useState(false); const [toasts, setToasts] = useState<Toast[]>([]);
+  const [toasts, setToasts] = useState<Toast[]>([]);
   const [coursePage, setCoursePage] = useState(1);
   const [courseQuery, setCourseQuery] = useState("");
   const previousPhase = useRef(progress.phase);
   const resources = useLiveData(() => db.resources.toArray(), []);
   const jobs = useLiveData(() => db.downloadQueue.orderBy("createdAt").reverse().limit(12).toArray(), []);
   const unfinishedJobs = jobs.filter((job) => !["completed"].includes(job.status)).length;
-  const engine = useMemo(() => new SyncEngine((state) => setProgress(state)), []);
 
   function notify(message: string, tone: Toast["tone"] = "cream") {
     const id = crypto.randomUUID(); setToasts((current) => [...current, { id, message, tone }]);
@@ -50,19 +49,6 @@ export default function Home() {
     previousPhase.current = progress.phase;
   }, [progress.phase, progress.failed, progress.current]);
 
-  useEffect(() => {
-    if (!trayOpen) return;
-    const htmlStyle = document.documentElement.style;
-    const bodyStyle = document.body.style;
-    const previous = { htmlOverflow: htmlStyle.overflow, bodyOverflow: bodyStyle.overflow };
-    htmlStyle.overflow = "hidden";
-    bodyStyle.overflow = "hidden";
-    return () => {
-      htmlStyle.overflow = previous.htmlOverflow;
-      bodyStyle.overflow = previous.bodyOverflow;
-    };
-  }, [trayOpen]);
-
   const filteredCourses = useMemo(() => {
     const query = courseQuery.trim().toLocaleLowerCase();
     if (!query) return courses;
@@ -83,17 +69,33 @@ export default function Home() {
   }
 
   async function sync(selectedCourses: Course[] = courses, courseId?: string) {
-    if (!online) { notify("You are offline. Connect to the internet to sync.", "pink"); return; }
-    setError(""); setTrayOpen(true); notify(courseId ? "Scanning this course for every PDF resource" : "Scanning all course resources", "cream");
+    if (!online) {
+      notify("You are offline. Connect to the internet to sync.", "pink");
+      return;
+    }
+    setError("");
+    notify(
+      courseId ? "Scanning this course for every PDF resource" : "Scanning all course resources",
+      "cream"
+    );
     try {
-      await engine.discover(selectedCourses);
-      const scannedIds = new Set(selectedCourses.map((course) => course.id)); const scannedAt = Date.now();
-      setCourses((current) => current.map((course) => scannedIds.has(course.id) ? { ...course, lastSyncedAt: scannedAt } : course));
-      await engine.process(courseId); setStorage(await storageEstimate());
+      const discovered = await syncEngine.discover(selectedCourses);
+      if (!discovered) {
+        return;
+      }
+      const scannedIds = new Set(selectedCourses.map((course) => course.id));
+      const scannedAt = Date.now();
+      setCourses((current) =>
+        current.map((course) =>
+          scannedIds.has(course.id) ? { ...course, lastSyncedAt: scannedAt } : course
+        )
+      );
+      await syncEngine.process(courseId);
+      setStorage(await storageEstimate());
     } catch (reason) {
       const message = reason instanceof Error ? reason.message : "Sync could not be completed.";
-      setError(message); notify(message, "pink");
-      setProgress((current) => ({ ...current, running: false, paused: false, phase: "complete", current: message, failed: current.failed + 1 }));
+      setError(message);
+      notify(message, "pink");
     }
   }
 
@@ -109,7 +111,7 @@ export default function Home() {
       <button className="clay-button small" onClick={async () => { await fetch("/api/lms/logout", { method: "POST" }); setAuthenticated(false); }}><LogOut/>Sign out</button>
     </header>
 
-    <div className={`app-shell ${trayOpen ? "tray-visible" : ""}`}>
+    <div className="app-shell">
       <AppSidebar/>
 
       <section className="app-content">
@@ -128,9 +130,7 @@ export default function Home() {
         {courses.length > 0 && !filteredCourses.length && <div className="paper-empty">No courses match “{courseQuery}”. Try a course code or another name.</div>}
       </section>
 
-      <DownloadTray open={trayOpen} jobs={jobs} progress={progress} onToggle={() => setTrayOpen((value) => !value)} onPause={() => engine.pause()} onResume={() => engine.resume()} onCancel={() => engine.cancel()}/>
     </div>
-    <button className="floating-download" aria-label="Open downloads" title="Open downloads" onClick={() => setTrayOpen((value) => !value)}><Download/>{unfinishedJobs > 0 && <b>{unfinishedJobs}</b>}</button>
     <ToastStack toasts={toasts}/>
   </main>;
 }
@@ -151,21 +151,6 @@ function CompactSync({ progress }: { progress: SyncState }) {
   const percent = progress.total ? Math.min(100, Math.round((progress.completed + progress.currentProgress / 100) / progress.total * 100)) : progress.phase === "complete" ? 100 : 0;
   return <section className="compact-sync paper-card"><div className="sync-orb">{progress.phase === "complete" ? <Check/> : <span className="mini-spinner"/>}</div><div className="compact-copy"><div><strong>{progress.phase === "complete" ? "Sync finished" : progress.currentCourse || "Checking LMS"}</strong><span>{progress.current || "Preparing your download queue..."}</span></div><div className="clay-track"><i style={{ width: `${percent}%` }}/></div></div><b>{percent}%</b></section>;
 }
-
-function DownloadTray({ open, jobs, progress, onToggle, onPause, onResume, onCancel }: { open: boolean; jobs: DownloadJob[]; progress: SyncState; onToggle: () => void; onPause: () => void; onResume: () => void; onCancel: () => void }) {
-  const activeJobs = jobs.filter((job) => job.status !== "completed");
-  const downloadedJobs = jobs.filter((job) => job.status === "completed");
-  return <aside className={`download-tray paper-card ${open ? "open" : ""}`} role="dialog" aria-modal={open || undefined} aria-label="Downloads"><div className="tray-head"><div><span className="eyebrow">LIVE CONSOLE</span><h2>Downloads</h2></div><button className="tray-close" aria-label="Close downloads" title="Close downloads" onClick={onToggle}><X/></button></div><div className="tray-controls"><span className={`status-badge ${progress.running ? "active" : ""}`}>{progress.paused ? "PAUSED" : progress.running ? "SYNCING" : "IDLE"}</span>{progress.running && <><button onClick={progress.paused ? onResume : onPause}>{progress.paused ? <Play/> : <Pause/>}{progress.paused ? "Resume" : "Pause"}</button><button onClick={onCancel}><X/>Cancel</button></>}</div><div className="job-list">{jobs.length ? <>{activeJobs.length > 0 && <DownloadGroup title="Downloading" jobs={activeJobs}/>} {downloadedJobs.length > 0 && <DownloadGroup title="Downloaded" jobs={downloadedJobs}/>}</> : <div className="tray-empty"><span><CloudDownload/></span><strong>No downloads yet</strong><p>Sync a course and every file will appear here.</p></div>}</div></aside>;
-}
-
-function DownloadGroup({ title, jobs }: { title: string; jobs: DownloadJob[] }) { return <section className="download-group"><div className="download-group-title"><strong>{title}</strong><span>{jobs.length}</span></div>{jobs.map((job) => <DownloadRow key={job.id} job={job}/>)}</section>; }
-
-function DownloadRow({ job }: { job: DownloadJob }) {
-  const percent = job.totalBytes ? Math.min(100, Math.round(job.downloadedBytes / job.totalBytes * 100)) : job.progress;
-  return <article className="download-row"><div className="download-file"><span className={job.status === "completed" ? "done" : ""}>{job.status === "completed" ? <Check/> : <FileText/>}</span><div><strong>{job.title}</strong><small>{downloadStatus(job)}{job.status === "downloading" && job.downloadedBytes > 0 ? ` · ${formatBytes(job.downloadedBytes)}${job.totalBytes ? ` / ${formatBytes(job.totalBytes)}` : ""}` : ""}</small></div>{job.status === "downloading" && <b>{percent}%</b>}</div>{job.status !== "completed" && <div className="clay-track"><i className={job.status === "failed" ? "failed" : ""} style={{ width: `${percent}%` }}/></div>}</article>;
-}
-
-function downloadStatus(job: DownloadJob) { return job.status === "pending" ? "Queued" : job.status === "completed" ? "Downloaded" : job.status === "downloading" ? "Downloading" : job.status === "paused" ? "Paused" : "Failed"; }
 
 function ToastStack({ toasts }: { toasts: Toast[] }) { return <div className="toast-stack" aria-live="polite">{toasts.map((toast) => <div className={`app-toast ${toast.tone}`} key={toast.id}><span>{toast.tone === "pink" ? <AlertCircle/> : <Check/>}</span><p>{toast.message}</p></div>)}</div>; }
 
