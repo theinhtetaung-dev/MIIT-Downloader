@@ -6,6 +6,7 @@ import { db } from "@/lib/db/schema";
 import { requestPersistence, storageEstimate } from "@/lib/storage/opfs";
 import { syncEngine, type SyncState } from "@/lib/sync/engine";
 import { useLiveData, useSyncState } from "@/hooks/useLiveData";
+import { usePwaInstall } from "@/hooks/usePwaInstall";
 import type { Course } from "@/types/models";
 import { AppSidebar } from "@/components/AppSidebar";
 import { DotsLoader } from "@/components/DotsLoader";
@@ -21,10 +22,14 @@ export default function Home() {
   const [emptyCoursesDelayElapsed, setEmptyCoursesDelayElapsed] = useState(false);
   const [online, setOnline] = useState(true);
   const [error, setError] = useState("");
+  usePwaInstall();
   const progress = useSyncState();
   const [storage, setStorage] = useState({ usage: 0, quota: 0, persistent: false });
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [syncSummary, setSyncSummary] = useState<SyncSummary>();
+  const [signOutOpen, setSignOutOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState("");
   const [coursePage, setCoursePage] = useState(1);
   const [courseQuery, setCourseQuery] = useState("");
   const previousPhase = useRef(progress.phase);
@@ -147,7 +152,17 @@ export default function Home() {
     <header className="app-topbar paper-card">
       <div className="brand-mark"><img src="/myan-myan-down.svg" alt=""/></div><div className="brand-copy"><strong>Myan Myan Down - MIIT</strong><span>Offline course library</span></div>
       <div className="connection-pill"><i className={online ? "online" : ""}/>{online ? "ONLINE" : "OFFLINE"}</div>
-      <button className="clay-button small" onClick={async () => { await fetch("/api/lms/logout", { method: "POST" }); setAuthenticated(false); }}><LogOut/>Sign out</button>
+      <button
+        type="button"
+        className="clay-button small"
+        onClick={() => {
+          setSignOutError("");
+          setSignOutOpen(true);
+        }}
+      >
+        <LogOut />
+        Sign out
+      </button>
     </header>
 
     <div className="app-shell">
@@ -244,6 +259,74 @@ export default function Home() {
               <BookOpen />
               <span>{syncSummary.failed || syncSummary.cancelled ? "View downloads" : "Open library"}</span>
             </Link>
+          </div>
+        </section>
+      </div>
+    )}
+    {signOutOpen && (
+      <div
+        className="confirm-backdrop"
+        role="presentation"
+        onMouseDown={(event) => {
+          if (event.target === event.currentTarget && !signingOut) setSignOutOpen(false);
+        }}
+      >
+        <section
+          className="confirm-dialog paper-card"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="signout-title"
+          aria-describedby="signout-description"
+        >
+          <button
+            type="button"
+            className="confirm-close"
+            aria-label="Close sign out confirmation"
+            disabled={signingOut}
+            onClick={() => setSignOutOpen(false)}
+          >
+            <X />
+          </button>
+          <div className="confirm-icon">
+            <LogOut />
+          </div>
+          <span className="eyebrow">CONFIRM SIGN OUT</span>
+          <h2 id="signout-title">Sign out from LMS?</h2>
+          <p id="signout-description">
+            You will need to sign in again to sync new course files. Your downloaded PDFs stay saved offline.
+          </p>
+          {signOutError && <div className="confirm-error">{signOutError}</div>}
+          <div className="confirm-actions">
+            <button
+              type="button"
+              className="clay-button"
+              disabled={signingOut}
+              onClick={() => setSignOutOpen(false)}
+            >
+              Stay signed in
+            </button>
+            <button
+              type="button"
+              className="clay-button danger"
+              disabled={signingOut}
+              onClick={async () => {
+                setSigningOut(true);
+                setSignOutError("");
+                try {
+                  const response = await fetch("/api/lms/logout", { method: "POST" });
+                  if (!response.ok) throw new Error("Could not sign out right now.");
+                  setSignOutOpen(false);
+                  setAuthenticated(false);
+                } catch (reason) {
+                  setSignOutError(reason instanceof Error ? reason.message : "Could not sign out right now.");
+                } finally {
+                  setSigningOut(false);
+                }
+              }}
+            >
+              {signingOut ? <span className="mini-spinner" /> : <LogOut />}
+              {signingOut ? "Signing out..." : "Sign out"}
+            </button>
           </div>
         </section>
       </div>

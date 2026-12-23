@@ -12,7 +12,13 @@ const mali = Mali({
   variable: "--font-handwriting",
 });
 
-export const metadata: Metadata = { title: "Myan Myan Down - MIIT", description: "Keep Moodle course files available offline", manifest: "/manifest.webmanifest", icons: { icon: "/myan-myan-down.svg", shortcut: "/myan-myan-down.svg" } };
+export const metadata: Metadata = {
+  title: "Myan Myan Down - MIIT",
+  description: "Keep Moodle course files available offline",
+  manifest: "/manifest.webmanifest",
+  icons: { icon: "/myan-myan-down.svg", shortcut: "/myan-myan-down.svg", apple: "/icon-192.png" },
+  appleWebApp: { capable: true, title: "Myan Down MIIT", statusBarStyle: "default" },
+};
 export const viewport: Viewport = { themeColor: "#6f8f72", width: "device-width", initialScale: 1, viewportFit: "cover" };
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return <html lang="en" className={mali.variable}><body>{children}</body></html>;

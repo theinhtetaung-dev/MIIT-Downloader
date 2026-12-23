@@ -248,4 +248,17 @@
 .about-card:nth-child(3){animation-delay:80ms}
 @keyframes download-pulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.06);opacity:.82}}
 .history-file-icon.downloading{animation:download-pulse 1.4s ease-in-out infinite}
+.install-banner{display:flex;align-items:center;gap:10px;padding:12px 14px;border:2px solid var(--edge);border-radius:15px;background:var(--paper-2);color:var(--muted);font-size:12px;font-weight:700;line-height:1.5}
+.install-banner.done{border-color:#a7b88a;background:#e3e9d3;color:#3f7457}
+.install-banner svg{width:18px;height:18px;flex:0 0 auto;color:var(--mint-dark)}
+.install-points{list-style:none;margin:4px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.install-points li{display:flex;align-items:flex-start;gap:10px}
+.install-points li>svg{width:18px;height:18px;margin-top:2px;color:var(--mint-dark)}
+.install-points li div{display:flex;flex-direction:column;gap:2px}
+.install-points li strong{font-size:13px}
+.install-points li span{color:var(--muted);font-size:12px;line-height:1.45}
+.install-footer{display:flex;align-items:center;justify-content:flex-end;padding-top:14px;border-top:1.5px solid #e6decb}
+.install-submit{min-width:170px;min-height:42px;padding:10px 20px}
+@media(max-width:860px){.install-points{grid-template-columns:1fr;gap:12px}}
+@media(max-width:720px){.install-footer{justify-content:stretch}.install-submit,.install-footer .install-banner{width:100%}}
 @media(prefers-reduced-motion:reduce){.downloads-header,.history-stat,.history-panel,.course-rail,.library-detail,.about-card,.history-file-icon.downloading,.history-progress.indeterminate i{animation:none!important}}

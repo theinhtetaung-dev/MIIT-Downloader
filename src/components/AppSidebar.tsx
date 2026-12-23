@@ -1,21 +1,30 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
-import { Download, Info, LayoutGrid, Library } from "lucide-react";
+import { Download, Info, LayoutGrid, Library, MonitorDown } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { db } from "@/lib/db/schema";
 import { useLiveData, useSyncState } from "@/hooks/useLiveData";
+import { usePwaInstall } from "@/hooks/usePwaInstall";
 
 export function AppSidebar() {
   const pathname = usePathname();
+  usePwaInstall();
   const { running, phase } = useSyncState();
   const locked = running && (phase === "discovering" || phase === "comparing");
   const jobs = useLiveData(() => db.downloadQueue.toArray(), []);
   const activeJobs = jobs.filter((job) => job.status !== "completed").length;
+  useEffect(() => {
+    if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator) {
+      void navigator.serviceWorker.register("/sw.js");
+    }
+  }, []);
   const links = [
     { href: "/", label: "Courses", icon: LayoutGrid, active: pathname === "/" },
     { href: "/library", label: "Library", icon: Library, active: pathname.startsWith("/library") || pathname.startsWith("/reader") },
     { href: "/downloads", label: "Downloads", icon: Download, active: pathname.startsWith("/downloads"), badge: activeJobs },
+    { href: "/install", label: "Install", icon: MonitorDown, active: pathname.startsWith("/install") },
     { href: "/about", label: "About", icon: Info, active: pathname.startsWith("/about") }
   ];
 
