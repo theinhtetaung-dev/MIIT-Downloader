@@ -1,10 +1,10 @@
 "use client";
 import { use, useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Maximize2, Minimize2, ZoomIn, ZoomOut } from "lucide-react";
+import { ChevronLeft, ChevronRight, Maximize2, Minimize2, RotateCw, ZoomIn, ZoomOut } from "lucide-react";
 import { AppSidebar } from "@/components/AppSidebar";
 import { PageClouds } from "@/components/PageClouds";
 import { db } from "@/lib/db/schema";
-import { parsePageInput } from "@/lib/reader/page";
+import { computeFitScale, effectivePageRotation, parsePageInput, rotateClockwise } from "@/lib/reader/page";
 import { readPdf } from "@/lib/storage/opfs";
 
 export default function Reader({ params }: { params: Promise<{ resourceId: string }> }) {
@@ -15,7 +15,9 @@ export default function Reader({ params }: { params: Promise<{ resourceId: strin
   const [page, setPage] = useState(1);
   const [pageInput, setPageInput] = useState("1");
   const [pages, setPages] = useState(0);
-  const [scale, setScale] = useState(1.25);
+  const [zoom, setZoom] = useState(1);
+  const [rotation, setRotation] = useState(0);
+  const [containerWidth, setContainerWidth] = useState(0);
   const [fullscreen, setFullscreen] = useState(false);
   const [pdf, setPdf] = useState<any>();
   const [error, setError] = useState("");
@@ -44,8 +46,32 @@ export default function Reader({ params }: { params: Promise<{ resourceId: strin
 
   useEffect(() => {
     setPageInput(String(page));
-    canvasWrap.current?.scrollTo({ top: 0 });
-  }, [page]);
+    canvasWrap.current?.scrollTo({ top: 0, left: 0 });
+  }, [page, rotation]);
+
+  useEffect(() => {
+    const el = canvasWrap.current;
+    if (!el || error) return;
+
+    const measure = () => {
+      const styles = window.getComputedStyle(el);
+      const paddingX =
+        (Number.parseFloat(styles.paddingLeft) || 0) +
+        (Number.parseFloat(styles.paddingRight) || 0);
+      // Reserve 4px for the 2px border on left and right so 100% zoom fits without horizontal scroll.
+      const next = Math.max(0, Math.floor(el.clientWidth - paddingX - 4));
+      setContainerWidth((prev) => (Math.abs(prev - next) >= 2 ? next : prev));
+    };
+
+    measure();
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", measure);
+      return () => window.removeEventListener("resize", measure);
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [error]);
 
   useEffect(() => {
     const syncFullscreen = () => {
@@ -79,7 +105,7 @@ export default function Reader({ params }: { params: Promise<{ resourceId: strin
   }, [pages]);
 
   useEffect(() => {
-    if (!pdf || !canvas.current) return;
+    if (!pdf || !canvas.current || !containerWidth) return;
     let active = true;
     let renderTask: { promise: Promise<void>; cancel: () => void } | undefined;
 
@@ -87,14 +113,24 @@ export default function Reader({ params }: { params: Promise<{ resourceId: strin
       try {
         const pdfPage = await pdf.getPage(page);
         if (!active) return;
-        const viewport = pdfPage.getViewport({ scale });
+        const totalRotation = effectivePageRotation(pdfPage.rotate, rotation);
+        const baseViewport = pdfPage.getViewport({ scale: 1, rotation: totalRotation });
+        const fitScale = computeFitScale(baseViewport.width, containerWidth);
+        const viewport = pdfPage.getViewport({ scale: fitScale * zoom, rotation: totalRotation });
+        const outputScale = Math.min(
+          window.devicePixelRatio || 1,
+          2,
+          4096 / Math.max(1, viewport.width, viewport.height),
+        );
+
         const renderCanvas = document.createElement("canvas");
-        renderCanvas.width = Math.ceil(viewport.width);
-        renderCanvas.height = Math.ceil(viewport.height);
+        renderCanvas.width = Math.max(1, Math.ceil(viewport.width * outputScale));
+        renderCanvas.height = Math.max(1, Math.ceil(viewport.height * outputScale));
         const renderContext = renderCanvas.getContext("2d");
         if (!renderContext) throw new Error("Could not create the PDF canvas.");
 
-        const task = pdfPage.render({ canvasContext: renderContext, viewport });
+        const transform = outputScale !== 1 ? [outputScale, 0, 0, outputScale, 0, 0] : undefined;
+        const task = pdfPage.render({ canvasContext: renderContext, viewport, transform });
         renderTask = task;
         await task.promise;
         if (!active || !canvas.current) return;
@@ -102,6 +138,8 @@ export default function Reader({ params }: { params: Promise<{ resourceId: strin
         const target = canvas.current;
         target.width = renderCanvas.width;
         target.height = renderCanvas.height;
+        target.style.width = `${Math.round(viewport.width)}px`;
+        target.style.height = `${Math.round(viewport.height)}px`;
         const targetContext = target.getContext("2d");
         if (!targetContext) throw new Error("Could not display the PDF page.");
         targetContext.clearRect(0, 0, target.width, target.height);
@@ -117,7 +155,7 @@ export default function Reader({ params }: { params: Promise<{ resourceId: strin
       active = false;
       renderTask?.cancel();
     };
-  }, [pdf, page, scale, resourceId]);
+  }, [pdf, page, zoom, rotation, containerWidth, resourceId]);
 
   function commitPageInput() {
     const next = parsePageInput(pageInput, page, pages);
@@ -147,9 +185,9 @@ export default function Reader({ params }: { params: Promise<{ resourceId: strin
       {error ? (
         <div className="error reader-error">{error}</div>
       ) : (
-        <>
+        <div className="reader-stage">
           <div className="canvas-wrap" ref={canvasWrap}>
-            <canvas ref={canvas} />
+            <canvas ref={canvas} width={0} height={0} />
           </div>
           <footer className="reader-bar">
             <div className="reader-controls">
@@ -198,20 +236,31 @@ export default function Reader({ params }: { params: Promise<{ resourceId: strin
                 type="button"
                 aria-label="Zoom out"
                 title="Zoom out"
-                disabled={scale <= 0.5}
-                onClick={() => setScale((value) => Math.max(0.5, value - 0.25))}
+                disabled={zoom <= 0.5}
+                onClick={() => setZoom((value) => Math.max(0.5, Number((value - 0.25).toFixed(2))))}
               >
                 <ZoomOut />
               </button>
-              <span className="reader-zoom">{Math.round(scale * 100)}%</span>
+              <span className="reader-zoom">{Math.round(zoom * 100)}%</span>
               <button
                 type="button"
                 aria-label="Zoom in"
                 title="Zoom in"
-                disabled={scale >= 3}
-                onClick={() => setScale((value) => Math.min(3, value + 0.25))}
+                disabled={zoom >= 3}
+                onClick={() => setZoom((value) => Math.min(3, Number((value + 0.25).toFixed(2))))}
               >
                 <ZoomIn />
+              </button>
+              <i className="reader-divider" aria-hidden="true" />
+              <button
+                type="button"
+                aria-label={`Rotate PDF (${rotation}°)`}
+                title={`Rotate PDF (${rotation}°)`}
+                disabled={!pdf}
+                onClick={() => setRotation((value) => rotateClockwise(value))}
+              >
+                <RotateCw />
+                <span className="reader-btn-label">Rotate</span>
               </button>
               <button
                 type="button"
@@ -220,11 +269,11 @@ export default function Reader({ params }: { params: Promise<{ resourceId: strin
                 onClick={() => void toggleFullscreen()}
               >
                 {fullscreen ? <Minimize2 /> : <Maximize2 />}
-                {fullscreen ? "Exit" : "Fullscreen"}
+                <span className="reader-btn-label">{fullscreen ? "Exit" : "Fullscreen"}</span>
               </button>
             </div>
           </footer>
-        </>
+        </div>
       )}
     </main>
   );
