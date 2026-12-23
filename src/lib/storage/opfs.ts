@@ -11,6 +11,10 @@ export async function writePdf(key: string, blob: Blob) {
   try { await writable.write(blob); await writable.close(); } catch (error) { await writable.abort(); throw error; }
 }
 export async function readPdf(key: string) { return (await (await root()).getFileHandle(key)).getFile(); }
+export async function readPdfAsFile(key: string, filename: string) {
+  const file = await readPdf(key);
+  return new File([file], filename, { type: "application/pdf" });
+}
 export async function savePdfToDownloads(key: string, filename: string) {
   const file = await readPdf(key);
   const url = URL.createObjectURL(file);

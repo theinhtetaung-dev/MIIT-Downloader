@@ -1,24 +1,30 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { AlertCircle, ArrowRight, BookOpen, Check, ChevronLeft, ChevronRight, Download, Eye, EyeOff, HardDrive, LockKeyhole, LogOut, RefreshCw, Search, X } from "lucide-react";
+import { AlertCircle, ArrowRight, BookOpen, Check, ChevronLeft, ChevronRight, Download, Eye, EyeOff, FileText, HardDrive, LockKeyhole, LogOut, RefreshCw, Search, X } from "lucide-react";
 import { db } from "@/lib/db/schema";
 import { requestPersistence, storageEstimate } from "@/lib/storage/opfs";
 import { syncEngine, type SyncState } from "@/lib/sync/engine";
 import { useLiveData, useSyncState } from "@/hooks/useLiveData";
 import type { Course } from "@/types/models";
 import { AppSidebar } from "@/components/AppSidebar";
+import { DotsLoader } from "@/components/DotsLoader";
 
 type Toast = { id: string; message: string; tone: "mint" | "pink" | "cream" };
+type SyncSummary = { title: string; message: string; failed: boolean; cancelled: boolean };
 const COURSE_PAGE_SIZE = 6;
 
 export default function Home() {
   const [authenticated, setAuthenticated] = useState<boolean | null>(null);
-  const [courses, setCourses] = useState<Course[]>([]); const [online, setOnline] = useState(true);
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [coursesLoading, setCoursesLoading] = useState(false);
+  const [emptyCoursesDelayElapsed, setEmptyCoursesDelayElapsed] = useState(false);
+  const [online, setOnline] = useState(true);
   const [error, setError] = useState("");
   const progress = useSyncState();
   const [storage, setStorage] = useState({ usage: 0, quota: 0, persistent: false });
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const [syncSummary, setSyncSummary] = useState<SyncSummary>();
   const [coursePage, setCoursePage] = useState(1);
   const [courseQuery, setCourseQuery] = useState("");
   const previousPhase = useRef(progress.phase);
@@ -35,7 +41,10 @@ export default function Home() {
     setOnline(navigator.onLine);
     const update = () => { const value = navigator.onLine; setOnline(value); notify(value ? "Back online — sync is ready" : "Offline — downloads have been paused", value ? "mint" : "pink"); };
     window.addEventListener("online", update); window.addEventListener("offline", update);
-    fetch("/api/lms/session").then((response) => response.json()).then((data) => { setAuthenticated(data.authenticated); if (data.authenticated) void loadCourses(); });
+    fetch("/api/lms/session")
+      .then((response) => response.json())
+      .then((data) => { setAuthenticated(data.authenticated); if (data.authenticated) void loadCourses(); })
+      .catch(() => setAuthenticated(false));
     void requestPersistence().finally(() => storageEstimate().then(setStorage));
     if ("serviceWorker" in navigator) {
       if (process.env.NODE_ENV === "production") void navigator.serviceWorker.register("/sw.js");
@@ -45,9 +54,31 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    if (progress.phase === "complete" && previousPhase.current !== "complete") notify(progress.failed ? "Sync finished with failed downloads" : progress.current || "Sync complete", progress.failed ? "pink" : "mint");
+    if (!authenticated || courses.length > 0) {
+      setEmptyCoursesDelayElapsed(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setEmptyCoursesDelayElapsed(true), 5000);
+    return () => window.clearTimeout(timer);
+  }, [authenticated, courses.length]);
+
+  useEffect(() => {
+    if (progress.phase === "complete" && previousPhase.current !== "complete") {
+      const cancelled = progress.current === "Sync cancelled.";
+      const failed = progress.failed > 0;
+      setSyncSummary({
+        title: cancelled ? "Sync cancelled" : failed ? "Sync finished with issues" : "Sync finished",
+        message: progress.total
+          ? failed
+            ? `${progress.completed} downloaded, ${progress.failed} failed.`
+            : progress.current || "Sync completed successfully."
+          : progress.current || "Sync complete.",
+        failed,
+        cancelled,
+      });
+    }
     previousPhase.current = progress.phase;
-  }, [progress.phase, progress.failed, progress.current]);
+  }, [progress.phase, progress.failed, progress.current, progress.total, progress.completed]);
 
   const filteredCourses = useMemo(() => {
     const query = courseQuery.trim().toLocaleLowerCase();
@@ -60,12 +91,20 @@ export default function Home() {
   useEffect(() => { setCoursePage(1); }, [courseQuery]);
 
   async function loadCourses() {
-    const response = await fetch("/api/lms/courses");
-    if (response.status === 401) { setAuthenticated(false); return; }
-    const data = await response.json(); if (!response.ok) throw new Error(data.error);
-    const remoteCourses = data.courses as Course[];
-    const localCourses = await db.courses.bulkGet(remoteCourses.map((course) => course.id));
-    setCourses(remoteCourses.map((course, index) => ({ ...course, lastSyncedAt: localCourses[index]?.lastSyncedAt })));
+    setCoursesLoading(true);
+    setError("");
+    try {
+      const response = await fetch("/api/lms/courses");
+      if (response.status === 401) { setAuthenticated(false); return; }
+      const data = await response.json(); if (!response.ok) throw new Error(data.error);
+      const remoteCourses = data.courses as Course[];
+      const localCourses = await db.courses.bulkGet(remoteCourses.map((course) => course.id));
+      setCourses(remoteCourses.map((course, index) => ({ ...course, lastSyncedAt: localCourses[index]?.lastSyncedAt })));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not load your courses.");
+    } finally {
+      setCoursesLoading(false);
+    }
   }
 
   async function sync(selectedCourses: Course[] = courses, courseId?: string) {
@@ -99,7 +138,7 @@ export default function Home() {
     }
   }
 
-  if (authenticated === null) return <main className="app-loading"><div className="clay-spinner"/><p>Opening your offline library...</p></main>;
+  if (authenticated === null) return <main className="app-loading"><DotsLoader label="Opening your offline library..." /></main>;
   if (!authenticated) return <><Login onSuccess={() => { setAuthenticated(true); notify("Connected to your LMS", "mint"); void loadCourses(); }}/><ToastStack toasts={toasts}/></>;
 
   const completedCount = resources.filter((resource) => resource.status === "completed").length;
@@ -115,22 +154,100 @@ export default function Home() {
       <AppSidebar/>
 
       <section className="app-content">
-        <div className="page-heading"><div><span className="eyebrow">MY LMS</span><h1>Courses dashboard</h1><p>Find, sync and read every lecture offline.</p></div><button className="clay-button mint sync-all" disabled={!online || progress.running || !courses.length} onClick={() => void sync()}>{progress.running && !progress.courseId ? <span className="mini-spinner"/> : <RefreshCw/>}<span>{progress.running ? "Syncing..." : "Sync all"}</span></button></div>
+        <div className="page-heading"><div><span className="eyebrow">MY LMS</span><h1>Courses dashboard</h1></div><button className="clay-button mint sync-all" disabled={!online || progress.running || !courses.length} onClick={() => void sync()}>{progress.running && !progress.courseId ? <span className="mini-spinner"/> : <RefreshCw/>}<span>{progress.running ? "Syncing..." : "Sync all"}</span></button></div>
         {!online && <div className="paper-alert">You are offline. Your downloaded PDFs are still ready to read.</div>}
         {error && <div className="paper-alert danger">{error}</div>}
         <div className="kpi-grid">
           <Kpi label="Courses" value={courses.length} tone="yellow" icon={<BookOpen/>}/><Kpi label="Downloaded" value={completedCount} tone="mint" icon={<Check/>}/>
           <Kpi label="In queue" value={unfinishedJobs} tone="pink" icon={<Download/>}/><Kpi label="Offline storage" value={formatBytes(storage.usage)} tone="ink" icon={<HardDrive/>}/>
         </div>
-        {progress.phase !== "idle" && <CompactSync progress={progress}/>} 
+        {progress.phase !== "idle" && progress.phase !== "complete" && <CompactSync progress={progress}/>} 
         <div className="section-title"><div className="course-title-copy"><h2>Your courses</h2><span>{courseQuery ? `${filteredCourses.length} found` : `${courses.length} available`}</span></div><div className="course-tools"><label className="course-search"><Search/><input type="search" value={courseQuery} onChange={(event) => setCourseQuery(event.target.value)} placeholder="Search by course name or code" aria-label="Search courses"/>{courseQuery && <button type="button" aria-label="Clear course search" onClick={() => setCourseQuery("")}><X/></button>}</label><Link className="offline-library-link" href="/library"><BookOpen/><span>Offline library</span><ArrowRight/></Link></div></div>
         <div className="course-grid">{visibleCourses.map((course, index) => <CourseCard key={course.id} course={course} index={(coursePage - 1) * COURSE_PAGE_SIZE + index} resources={resources.filter((resource) => resource.courseId === course.id)} busy={progress.running} active={progress.running && progress.courseId === course.id} online={online} onSync={() => void sync([course], course.id)}/>)}</div>
         {filteredCourses.length > COURSE_PAGE_SIZE && <CoursePagination page={coursePage} total={totalCoursePages} onChange={setCoursePage}/>}
-        {!courses.length && <div className="paper-empty">No current courses were found on the Moodle dashboard.</div>}
+        {!courses.length && (
+          !emptyCoursesDelayElapsed || coursesLoading
+            ? <div className="paper-empty"><DotsLoader label="Loading your courses from Moodle..." /></div>
+            : <div className="paper-empty">No current courses were found on the Moodle dashboard.</div>
+        )}
         {courses.length > 0 && !filteredCourses.length && <div className="paper-empty">No courses match “{courseQuery}”. Try a course code or another name.</div>}
       </section>
 
     </div>
+    {progress.running && (progress.phase === "discovering" || progress.phase === "comparing") && (
+      <div className="confirm-backdrop sync-lock-backdrop" role="presentation">
+        <section
+          className="confirm-dialog paper-card"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="sync-lock-title"
+          aria-describedby="sync-lock-description"
+        >
+          <DotsLoader />
+          <span className="eyebrow">SYNCING COURSES</span>
+          <h2 id="sync-lock-title">{progress.currentCourse || "Preparing sync"}</h2>
+          <p id="sync-lock-description">
+            {progress.current || "Scanning your Moodle courses. Downloads will start shortly..."}
+          </p>
+          <div className="confirm-actions">
+            <button
+              type="button"
+              className="clay-button danger"
+              style={{ gridColumn: "1 / -1" }}
+              onClick={() => syncEngine.cancel()}
+            >
+              <X />
+              <span>Cancel sync</span>
+            </button>
+          </div>
+        </section>
+      </div>
+    )}
+    {syncSummary && (
+      <div
+        className="confirm-backdrop"
+        role="presentation"
+        onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setSyncSummary(undefined);
+        }}
+      >
+        <section
+          className="confirm-dialog paper-card"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="sync-summary-title"
+          aria-describedby="sync-summary-description"
+        >
+          <button
+            type="button"
+            className="confirm-close"
+            aria-label="Close sync notification"
+            onClick={() => setSyncSummary(undefined)}
+          >
+            <X />
+          </button>
+          <div className={`confirm-icon ${syncSummary.failed || syncSummary.cancelled ? "" : "open-icon"}`}>
+            {syncSummary.failed || syncSummary.cancelled ? <AlertCircle /> : <Check />}
+          </div>
+          <span className="eyebrow">SYNC STATUS</span>
+          <h2 id="sync-summary-title">{syncSummary.title}</h2>
+          <p id="sync-summary-description">{syncSummary.message}</p>
+          <div className="confirm-actions">
+            <button type="button" className="clay-button" onClick={() => setSyncSummary(undefined)}>
+              Close
+            </button>
+            <Link
+              className="clay-button mint"
+              href={syncSummary.failed || syncSummary.cancelled ? "/downloads" : "/library"}
+              onClick={() => setSyncSummary(undefined)}
+            >
+              <BookOpen />
+              <span>{syncSummary.failed || syncSummary.cancelled ? "View downloads" : "Open library"}</span>
+            </Link>
+          </div>
+        </section>
+      </div>
+    )}
     <ToastStack toasts={toasts}/>
   </main>;
 }
@@ -143,8 +260,29 @@ function CoursePagination({ page, total, onChange }: { page: number; total: numb
 
 function CourseCard({ course, index, resources, busy, active, online, onSync }: { course: Course; index: number; resources: { status: string }[]; busy: boolean; active: boolean; online: boolean; onSync: () => void }) {
   const done = resources.filter((resource) => resource.status === "completed").length; const scanned = Boolean(course.lastSyncedAt);
-  const percent = resources.length ? Math.round(done / resources.length * 100) : 0; const tone = ["mint", "pink", "yellow"][index % 3];
-  return <article className="course-tile paper-card"><div className="course-top"><span className={`course-icon ${tone}`}><BookOpen/></span><span className="code-badge">{course.code}</span></div><div className="course-copy"><h3>{course.name}</h3><p>{scanned ? `${resources.length} lecture ${resources.length === 1 ? "PDF" : "PDFs"}` : "Ready to scan for lecture PDFs"}</p></div><div className="course-progress"><div><span>{done}/{resources.length || 0} offline</span><b>{percent}%</b></div><div className="clay-track"><i style={{ width: `${percent}%` }}/></div></div><div className="course-actions"><button className="clay-button mint small" disabled={!online || busy} onClick={onSync}>{active ? <span className="mini-spinner"/> : <RefreshCw/>}{active ? "Syncing" : scanned ? "Update" : "Sync course"}</button><Link className="clay-button small" href="/library">Open</Link></div></article>;
+  const tone = ["mint", "pink", "yellow"][index % 3];
+  return (
+    <article className="course-tile paper-card">
+      <div className="course-top">
+        <span className={`course-icon ${tone}`}><BookOpen /></span>
+        <span className="code-badge">{course.code}</span>
+      </div>
+      <div className="course-copy">
+        <h3>{course.name}</h3>
+        <span className={`course-count-pill ${done > 0 ? "has-files" : ""}`}>
+          <FileText />
+          {done} {done === 1 ? "file" : "files"} downloaded
+        </span>
+      </div>
+      <div className="course-actions">
+        <button className="clay-button mint small" disabled={!online || busy} onClick={onSync}>
+          {active ? <span className="mini-spinner" /> : <RefreshCw />}
+          {active ? "Syncing" : scanned ? "Update" : "Sync course"}
+        </button>
+        <Link className="clay-button small" href="/library">Open</Link>
+      </div>
+    </article>
+  );
 }
 
 function CompactSync({ progress }: { progress: SyncState }) {
@@ -158,7 +296,7 @@ function Login({ onSuccess }: { onSuccess: () => void }) {
   const [loading, setLoading] = useState(false); const [error, setError] = useState(""); const [baseUrl, setBaseUrl] = useState("https://lms.miit.edu.mm"); const [username, setUsername] = useState(""); const [password, setPassword] = useState(""); const [rememberMe, setRememberMe] = useState(false); const [showPassword, setShowPassword] = useState(false);
   useEffect(() => { try { const saved = localStorage.getItem("lms-remembered-login"); if (!saved) return; const profile = JSON.parse(saved) as { baseUrl?: string; username?: string }; setBaseUrl(profile.baseUrl || "https://lms.miit.edu.mm"); setUsername(profile.username ?? ""); setRememberMe(true); } catch { localStorage.removeItem("lms-remembered-login"); } }, []);
   async function submit(event: React.FormEvent<HTMLFormElement>) { event.preventDefault(); setLoading(true); setError(""); try { const response = await fetch("/api/lms/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ baseUrl, username, password }) }); const data = await response.json(); if (!response.ok) throw new Error(data.error); if (rememberMe) localStorage.setItem("lms-remembered-login", JSON.stringify({ baseUrl, username })); else localStorage.removeItem("lms-remembered-login"); setPassword(""); onSuccess(); } catch (reason) { setError(reason instanceof Error ? reason.message : "Login failed."); } finally { setLoading(false); } }
-  return <main className="login-stage"><div className="cloud cloud-one"/><div className="cloud cloud-two"/><section className="login-hero"><div className="brand-lock"><img src="/myan-myan-down.svg" alt=""/></div><span className="eyebrow">MYAN MYAN DOWN - MIIT</span><h1>Your course shelf,<br/>ready everywhere.</h1><p>Bring every Moodle course file into one friendly offline library.</p><div className="hero-pills"><span><Check/>Private</span><span><Check/>Offline</span><span><Check/>One-click sync</span></div></section><form className="clay-login paper-card" onSubmit={submit}><div className="login-icon"><LockKeyhole/></div><h2>Connect your LMS</h2><p>Sign in securely. Your credentials are never stored by this app.</p>{error && <div className="paper-alert danger">{error}</div>}<label>LMS URL<input type="url" value={baseUrl} onChange={(event) => setBaseUrl(event.target.value)} placeholder="https://lms.example.edu" required autoComplete="url"/></label><label>Username<input value={username} onChange={(event) => setUsername(event.target.value)} required autoComplete="username"/></label><label>Password<div className="password-field"><input type={showPassword ? "text" : "password"} value={password} onChange={(event) => setPassword(event.target.value)} required autoComplete="current-password"/><button type="button" aria-label={showPassword ? "Hide password" : "Show password"} title={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword((value) => !value)}>{showPassword ? <EyeOff/> : <Eye/>}</button></div></label><label className="remember-row"><input type="checkbox" checked={rememberMe} onChange={(event) => setRememberMe(event.target.checked)}/><span><strong>Remember me</strong><small>Use your browser password manager</small></span></label><button className="clay-button mint login-submit" disabled={loading}>{loading ? <><span className="mini-spinner"/>Connecting...</> : <><LockKeyhole/>Connect to LMS</>}</button></form></main>;
+  return <main className="login-stage"><div className="cloud cloud-one"/><div className="cloud cloud-two"/><section className="login-hero"><div className="brand-lock"><img src="/myan-myan-down.svg" alt=""/></div><span className="eyebrow">MYAN MYAN DOWN - MIIT</span><h1>Your course shelf,<br/>ready everywhere.</h1><p>Bring every Moodle course file into one friendly offline library.</p><div className="hero-pills"><span><Check/>Private</span><span><Check/>Offline</span><span><Check/>One-click sync</span></div></section><form className="clay-login paper-card" onSubmit={submit}><div className="login-icon"><LockKeyhole/></div><h2>Connect your LMS</h2><p>Sign in securely. Your credentials are never stored by this app.</p>{error && <div className="paper-alert danger">{error}</div>}<label>LMS URL<input type="url" value={baseUrl} onChange={(event) => setBaseUrl(event.target.value)} placeholder="https://lms.example.edu" required autoComplete="url"/></label><label>Username<input value={username} onChange={(event) => setUsername(event.target.value)} required autoComplete="username"/></label><label>Password<div className="password-field"><input type={showPassword ? "text" : "password"} value={password} onChange={(event) => setPassword(event.target.value)} required autoComplete="current-password"/><button type="button" aria-label={showPassword ? "Hide password" : "Show password"} title={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword((value) => !value)}>{showPassword ? <EyeOff/> : <Eye/>}</button></div></label><label className="remember-row"><input type="checkbox" checked={rememberMe} onChange={(event) => setRememberMe(event.target.checked)}/><span><strong>Remember me</strong><small>Use your browser password manager</small></span></label><button className="clay-button mint login-submit" disabled={loading}>{loading ? <><span className="mini-spinner"/>Connecting...</> : <><LockKeyhole/>Connect to LMS</>}</button><Link className="clay-button login-library-link" href="/library"><BookOpen/><span>Open offline library</span><ArrowRight/></Link></form></main>;
 }
 
 function formatBytes(value: number) { if (!value) return "0 B"; const units = ["B", "KB", "MB", "GB"]; const index = Math.min(Math.floor(Math.log(value) / Math.log(1024)), 3); return `${(value / 1024 ** index).toFixed(index > 1 ? 1 : 0)} ${units[index]}`; }

@@ -2,6 +2,7 @@
 import { use, useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Maximize2, Minimize2, RotateCw, ZoomIn, ZoomOut } from "lucide-react";
 import { AppSidebar } from "@/components/AppSidebar";
+import { DotsLoader } from "@/components/DotsLoader";
 import { PageClouds } from "@/components/PageClouds";
 import { db } from "@/lib/db/schema";
 import { computeFitScale, effectivePageRotation, parsePageInput, rotateClockwise } from "@/lib/reader/page";
@@ -187,6 +188,7 @@ export default function Reader({ params }: { params: Promise<{ resourceId: strin
       ) : (
         <div className="reader-stage">
           <div className="canvas-wrap" ref={canvasWrap}>
+            {!pdf && <div className="reader-loading"><DotsLoader label="Opening PDF..." /></div>}
             <canvas ref={canvas} width={0} height={0} />
           </div>
           <footer className="reader-bar">
@@ -264,6 +266,7 @@ export default function Reader({ params }: { params: Promise<{ resourceId: strin
               </button>
               <button
                 type="button"
+                className="reader-fullscreen-btn"
                 aria-label={fullscreen ? "Exit fullscreen" : "Fullscreen"}
                 title={fullscreen ? "Exit fullscreen" : "Fullscreen"}
                 onClick={() => void toggleFullscreen()}
