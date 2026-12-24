@@ -11,7 +11,7 @@ import {
   getNavigatorConnection,
   isSlowConnectionInfo,
 } from "@/lib/network";
-import { requestPersistence, storageEstimate } from "@/lib/storage/opfs";
+import { requestPersistence } from "@/lib/storage/opfs";
 import { syncEngine, type SyncState } from "@/lib/sync/engine";
 import { useLiveData, useSyncState } from "@/hooks/useLiveData";
 import { usePwaInstall } from "@/hooks/usePwaInstall";
@@ -34,7 +34,6 @@ export default function Home() {
   const [error, setError] = useState("");
   usePwaInstall();
   const progress = useSyncState();
-  const [storage, setStorage] = useState({ usage: 0, quota: 0, persistent: false });
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [syncSummary, setSyncSummary] = useState<SyncSummary>();
   const [signOutOpen, setSignOutOpen] = useState(false);
@@ -64,7 +63,7 @@ export default function Home() {
       .then((response) => response.json())
       .then((data) => { setAuthenticated(data.authenticated); if (data.authenticated) void loadCourses(); })
       .catch(() => setAuthenticated(false));
-    void requestPersistence().finally(() => storageEstimate().then(setStorage));
+    void requestPersistence();
     if ("serviceWorker" in navigator) {
       if (process.env.NODE_ENV === "production") void navigator.serviceWorker.register("/sw.js");
       else void navigator.serviceWorker.getRegistrations().then((registrations) => Promise.all(registrations.map((registration) => registration.unregister()))).then(() => caches.keys()).then((keys) => Promise.all(keys.map((key) => caches.delete(key))));
@@ -161,7 +160,6 @@ export default function Home() {
       }
       await refreshSyncedTimes();
       await syncEngine.process(courseId);
-      setStorage(await storageEstimate());
     } catch (reason) {
       const message = reason instanceof Error ? reason.message : "Sync could not be completed.";
       setError(message);
@@ -174,7 +172,9 @@ export default function Home() {
   if (authenticated === null) return <main className="app-loading"><DotsLoader label="Opening your offline library..." /></main>;
   if (!authenticated) return <><Login onSuccess={() => { setAuthenticated(true); notify("Connected to your LMS", "mint"); void loadCourses(); }}/><ToastStack toasts={toasts}/></>;
 
-  const completedCount = resources.filter((resource) => resource.status === "completed").length;
+  const completedResources = resources.filter((resource) => resource.status === "completed");
+  const completedCount = completedResources.length;
+  const downloadedBytes = completedResources.reduce((total, resource) => total + (resource.fileSize ?? 0), 0);
   const connectionStatus = getConnectionStatus(
     online,
     slowNavigator,
@@ -231,7 +231,7 @@ export default function Home() {
         {error && <div className="paper-alert danger">{error}</div>}
         <div className="kpi-grid">
           <Kpi label="Courses" value={courses.length} tone="yellow" icon={<BookOpen/>}/><Kpi label="Downloaded" value={completedCount} tone="mint" icon={<Check/>}/>
-          <Kpi label="In queue" value={unfinishedJobs} tone="pink" icon={<Download/>}/><Kpi label="Offline storage" value={formatBytes(storage.usage)} tone="ink" icon={<HardDrive/>}/>
+          <Kpi label="In queue" value={unfinishedJobs} tone="pink" icon={<Download/>}/><Kpi label="Offline storage" value={formatBytes(downloadedBytes)} tone="ink" icon={<HardDrive/>}/>
         </div>
         {progress.phase !== "idle" && progress.phase !== "complete" && <CompactSync progress={progress}/>} 
         <div className="section-title"><div className="course-title-copy"><h2>Your courses</h2><span>{courseQuery ? `${filteredCourses.length} found` : `${courses.length} available`}</span></div><div className="course-tools"><label className="course-search"><Search/><input type="search" value={courseQuery} onChange={(event) => setCourseQuery(event.target.value)} placeholder="Search by course name or code" aria-label="Search courses"/>{courseQuery && <button type="button" aria-label="Clear course search" onClick={() => setCourseQuery("")}><X/></button>}</label><Link className="offline-library-link" href="/library"><BookOpen/><span>Offline library</span><ArrowRight/></Link></div></div>
