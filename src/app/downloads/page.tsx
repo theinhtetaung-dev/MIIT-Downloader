@@ -12,6 +12,8 @@ import { useLiveData, useLiveDataStatus, useSyncState } from "@/hooks/useLiveDat
 import { syncEngine } from "@/lib/sync/engine";
 import type { DownloadJob } from "@/types/models";
 import { deletePdf, savePdfToDownloads } from "@/lib/storage/opfs";
+import { formatDateTime } from "@/lib/date";
+import { orderDownloadJobs } from "@/lib/downloads/order";
 
 export default function DownloadsPage() {
   const [savingId, setSavingId] = useState<string>();
@@ -20,13 +22,13 @@ export default function DownloadsPage() {
   const [deleteError, setDeleteError] = useState("");
   const [saveError, setSaveError] = useState("");
   const progress = useSyncState();
-  const { data: jobs, loading: jobsLoading } = useLiveDataStatus(() => db.downloadQueue.orderBy("createdAt").reverse().toArray(), []);
+  const { data: jobs, loading: jobsLoading } = useLiveDataStatus(() => db.downloadQueue.orderBy("createdAt").toArray(), []);
   const resources = useLiveData(() => db.resources.toArray(), []);
   const courses = useLiveData(() => db.courses.toArray(), []);
   const resourceById = new Map(resources.map((resource) => [resource.id, resource]));
   const courseById = new Map(courses.map((course) => [course.id, course]));
-  const active = jobs.filter((job) => job.status !== "completed");
-  const completed = jobs.filter((job) => job.status === "completed");
+  const currentJobId = progress.running && !progress.paused ? progress.currentJobId : undefined;
+  const { active, completed } = orderDownloadJobs(jobs, resourceById, currentJobId);
 
   async function saveToDownloads(job: DownloadJob) {
     const resource = resourceById.get(job.resourceId);
@@ -221,8 +223,4 @@ function formatBytes(value: number) {
   const units = ["B", "KB", "MB", "GB"];
   const index = Math.min(Math.floor(Math.log(value) / Math.log(1024)), units.length - 1);
   return `${(value / 1024 ** index).toFixed(index > 1 ? 1 : 0)} ${units[index]}`;
-}
-
-function formatDateTime(value: number) {
-  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
 }

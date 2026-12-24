@@ -171,6 +171,8 @@ html,body{background:var(--cream)}
 .course-count-pill{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:1.5px solid var(--edge);border-radius:10px;background:var(--paper-2);color:var(--muted);font-size:11px;font-weight:800}
 .course-count-pill svg{width:13px;height:13px}
 .course-count-pill.has-files{border-color:#a7b88a;background:#e3e9d3;color:#3f7457}
+.course-sync-time{display:inline-flex;align-items:center;gap:5px;color:var(--muted);font-size:11px;font-weight:700;line-height:1.35}
+.course-sync-time svg{width:13px;height:13px;flex:0 0 auto}
 .course-actions{padding-top:12px;border-top:1.5px solid #e6decb;gap:10px}
 .course-actions .clay-button{min-height:38px}
 .course-actions .clay-button.mint{flex:1}

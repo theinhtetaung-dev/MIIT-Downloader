@@ -1,8 +1,9 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { AlertCircle, ArrowRight, BookOpen, Check, ChevronLeft, ChevronRight, Download, Eye, EyeOff, FileText, HardDrive, LockKeyhole, LogOut, RefreshCw, Search, X } from "lucide-react";
+import { AlertCircle, ArrowRight, BookOpen, Check, ChevronLeft, ChevronRight, Clock, Download, Eye, EyeOff, FileText, HardDrive, LockKeyhole, LogOut, RefreshCw, Search, X } from "lucide-react";
 import { db } from "@/lib/db/schema";
+import { formatDateTime } from "@/lib/date";
 import { requestPersistence, storageEstimate } from "@/lib/storage/opfs";
 import { syncEngine, type SyncState } from "@/lib/sync/engine";
 import { useLiveData, useSyncState } from "@/hooks/useLiveData";
@@ -122,24 +123,34 @@ export default function Home() {
       courseId ? "Scanning this course for every PDF resource" : "Scanning all course resources",
       "cream"
     );
+    async function refreshSyncedTimes() {
+      const localCourses = await db.courses.bulkGet(selectedCourses.map((course) => course.id));
+      const syncedAtById = new Map(
+        selectedCourses.map((course, index) => [course.id, localCourses[index]?.lastSyncedAt])
+      );
+      setCourses((current) =>
+        current.map((course) =>
+          syncedAtById.has(course.id)
+            ? { ...course, lastSyncedAt: syncedAtById.get(course.id) ?? course.lastSyncedAt }
+            : course
+        )
+      );
+    }
+
     try {
       const discovered = await syncEngine.discover(selectedCourses);
       if (!discovered) {
         return;
       }
-      const scannedIds = new Set(selectedCourses.map((course) => course.id));
-      const scannedAt = Date.now();
-      setCourses((current) =>
-        current.map((course) =>
-          scannedIds.has(course.id) ? { ...course, lastSyncedAt: scannedAt } : course
-        )
-      );
+      await refreshSyncedTimes();
       await syncEngine.process(courseId);
       setStorage(await storageEstimate());
     } catch (reason) {
       const message = reason instanceof Error ? reason.message : "Sync could not be completed.";
       setError(message);
       notify(message, "pink");
+    } finally {
+      await refreshSyncedTimes();
     }
   }
 
@@ -355,6 +366,10 @@ function CourseCard({ course, index, resources, busy, active, online, onSync }: 
         <span className={`course-count-pill ${done > 0 ? "has-files" : ""}`}>
           <FileText />
           {done} {done === 1 ? "file" : "files"} downloaded
+        </span>
+        <span className="course-sync-time">
+          <Clock />
+          {course.lastSyncedAt ? `Last synced ${formatDateTime(course.lastSyncedAt)}` : "Not synced yet"}
         </span>
       </div>
       <div className="course-actions">
