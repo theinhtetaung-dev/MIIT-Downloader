@@ -7,6 +7,7 @@ import { usePathname } from "next/navigation";
 import { db } from "@/lib/db/schema";
 import { useLiveData, useSyncState } from "@/hooks/useLiveData";
 import { usePwaInstall } from "@/hooks/usePwaInstall";
+import { ThemeToggle } from "@/components/ThemeToggle";
 
 export function AppSidebar() {
   const pathname = usePathname();
@@ -46,5 +47,6 @@ export function AppSidebar() {
         {Boolean(badge) && <b>{badge}</b>}
       </Link>
     ))}
+    <ThemeToggle variant="sidebar" />
   </aside>;
 }
