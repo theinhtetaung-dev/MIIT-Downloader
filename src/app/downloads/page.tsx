@@ -13,6 +13,7 @@ import { syncEngine } from "@/lib/sync/engine";
 import type { DownloadJob } from "@/types/models";
 import { deletePdf, savePdfToDownloads } from "@/lib/storage/opfs";
 import { formatDateTime } from "@/lib/date";
+import { formatBytes, formatSpeed } from "@/lib/network";
 import { orderDownloadJobs } from "@/lib/downloads/order";
 
 export default function DownloadsPage() {
@@ -29,6 +30,9 @@ export default function DownloadsPage() {
   const courseById = new Map(courses.map((course) => [course.id, course]));
   const currentJobId = progress.running && !progress.paused ? progress.currentJobId : undefined;
   const { active, completed } = orderDownloadJobs(jobs, resourceById, currentJobId);
+  const activeDownloading = progress.running && !progress.paused && progress.phase === "downloading";
+  const activeSpeedLabel = activeDownloading ? formatSpeed(progress.speedBytesPerSec) : undefined;
+  const activeSlow = activeDownloading && Boolean(progress.slowConnection);
 
   async function saveToDownloads(job: DownloadJob) {
     const resource = resourceById.get(job.resourceId);
@@ -78,10 +82,13 @@ export default function DownloadsPage() {
         : job.progress;
     const isIndeterminate = isCurrent && !hasKnownTotal;
     const showProgressBar = job.status !== "completed" && (isIndeterminate || percent < 100);
+    const showSpeed = isCurrent && progress.phase === "downloading";
+    const speedLabel = showSpeed ? formatSpeed(progress.speedBytesPerSec) : undefined;
+    const isSlow = showSpeed && Boolean(progress.slowConnection);
     const canPause = progress.running && !progress.paused && (progress.currentJobId === job.id || job.status === "pending");
     return <article className="history-row" key={job.id}>
       <div className={`history-file-icon ${job.status}`}>{job.status === "completed" ? <FileText/> : job.status === "failed" ? <AlertCircle/> : <Download/>}</div>
-      <div className="history-file-copy"><strong>{job.title}</strong><span>{course ? `${course.code} · ${course.name}` : "Lecture file"}</span>{showProgressBar && <div className={`history-progress${isIndeterminate ? " indeterminate" : ""}`}><i className={job.status === "failed" ? "failed" : ""} style={isIndeterminate ? undefined : { width: `${percent}%` }}/></div>}</div>
+      <div className="history-file-copy"><strong>{job.title}</strong><span>{course ? `${course.code} · ${course.name}` : "Lecture file"}</span>{showProgressBar && <div className={`history-progress${isIndeterminate ? " indeterminate" : ""}`}><i className={job.status === "failed" ? "failed" : ""} style={isIndeterminate ? undefined : { width: `${percent}%` }}/></div>}{(speedLabel || isSlow) && <div className="sync-speed-meta">{speedLabel && <small className="sync-speed-value">{speedLabel}</small>}{isSlow && <em className="slow-connection-tag">Slow connection</em>}</div>}</div>
       <div className="history-detail"><small>SIZE</small><strong>{bytes ? formatBytes(bytes) : "Unknown"}</strong></div>
       <div className="history-detail history-time"><small>{job.status === "completed" ? "DOWNLOADED" : "UPDATED"}</small><strong>{formatDateTime(timestamp)}</strong></div>
       {job.status === "completed" ? (
@@ -169,6 +176,12 @@ export default function DownloadsPage() {
           >
             {progress.paused ? "PAUSED" : progress.running ? "SYNCING" : "IDLE"}
           </span>
+          {(activeSpeedLabel || activeSlow) && (
+            <div className="sync-speed-meta header-speed-meta">
+              {activeSpeedLabel && <small className="sync-speed-value">{activeSpeedLabel}</small>}
+              {activeSlow && <em className="slow-connection-tag">Slow connection</em>}
+            </div>
+          )}
           {progress.running && (
             <>
               <button
@@ -216,11 +229,4 @@ function statusLabel(job: DownloadJob) { return job.status === "pending" ? "Queu
 
 function HistoryStat({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
   return <article className="history-stat paper-card"><span>{icon}</span><div><small>{label}</small><strong>{value}</strong></div></article>;
-}
-
-function formatBytes(value: number) {
-  if (!value) return "0 B";
-  const units = ["B", "KB", "MB", "GB"];
-  const index = Math.min(Math.floor(Math.log(value) / Math.log(1024)), units.length - 1);
-  return `${(value / 1024 ** index).toFixed(index > 1 ? 1 : 0)} ${units[index]}`;
 }

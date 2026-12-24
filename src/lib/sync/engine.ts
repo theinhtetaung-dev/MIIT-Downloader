@@ -1,5 +1,6 @@
 "use client";
 import { db } from "@/lib/db/schema";
+import { DownloadSpeedTracker } from "../network";
 import { writePdf } from "@/lib/storage/opfs";
 import { compareResource } from "./compare";
 import type { Course, DownloadJob, Resource, Section } from "@/types/models";
@@ -9,6 +10,7 @@ export interface SyncState {
   running: boolean; paused: boolean; phase: SyncPhase; completed: number; total: number;
   current?: string; currentJobId?: string; currentCourse?: string; currentProgress: number; downloadedBytes: number;
   totalBytes?: number; failed: number; skipped: number; queued: number; courseId?: string;
+  speedBytesPerSec?: number; slowConnection?: boolean;
 }
 export type SyncListener = (state: SyncState) => void;
 const delays = [0, 2000, 5000, 15000];
@@ -136,6 +138,8 @@ export class SyncEngine {
           current: "Sync cancelled.",
           currentJobId: undefined,
           currentCourse: undefined,
+          speedBytesPerSec: undefined,
+          slowConnection: false,
         });
       }
     }
@@ -155,6 +159,8 @@ export class SyncEngine {
         phase: "complete",
         current: "Sync cancelled.",
         currentCourse: undefined,
+        speedBytesPerSec: undefined,
+        slowConnection: false,
       });
     }
   }
@@ -321,6 +327,8 @@ export class SyncEngine {
         phase: "complete",
         current: "Sync cancelled.",
         currentCourse: undefined,
+        speedBytesPerSec: undefined,
+        slowConnection: false,
       });
       return;
     }
@@ -358,6 +366,8 @@ export class SyncEngine {
               currentCourse: undefined,
               currentProgress: 100,
               courseId,
+              speedBytesPerSec: undefined,
+              slowConnection: false,
             });
             return;
           }
@@ -407,6 +417,8 @@ export class SyncEngine {
               courseId,
               currentJobId: undefined,
               current: navigator.onLine ? "Sync paused." : "Offline — downloads paused.",
+              speedBytesPerSec: undefined,
+              slowConnection: false,
             });
             return;
           }
@@ -426,11 +438,14 @@ export class SyncEngine {
             totalBytes: undefined,
             failed,
             courseId,
+            speedBytesPerSec: undefined,
+            slowConnection: false,
           });
           let success = false;
           for (let attempt = 0; attempt < delays.length && !success; attempt++) {
             const controller = new AbortController();
             this.controller = controller;
+            let speedTimer: ReturnType<typeof setInterval> | undefined;
             try {
               if (delays[attempt]) {
                 await sleep(delays[attempt], controller.signal);
@@ -448,6 +463,21 @@ export class SyncEngine {
                 attempts: attempt + 1,
                 updatedAt: Date.now(),
               });
+              const tracker = new DownloadSpeedTracker();
+              speedTimer = setInterval(() => {
+                if (
+                  this.cancelled ||
+                  this.paused ||
+                  this.cancelledJobIds.has(job.id) ||
+                  this.pausedJobIds.has(job.id)
+                ) {
+                  return;
+                }
+                const speedUpdate = tracker.tick();
+                if (speedUpdate) {
+                  this.emit(speedUpdate);
+                }
+              }, 1000);
               const response = await fetch(`/api/lms/resources/${job.resourceId}/download`, {
                 method: "POST",
                 headers: { "x-lms-sync-request": "1" },
@@ -474,7 +504,8 @@ export class SyncEngine {
                   const currentProgress = totalBytes
                     ? Math.min(100, Math.round((downloadedBytes / totalBytes) * 100))
                     : 0;
-                  this.emit({ downloadedBytes, totalBytes, currentProgress });
+                  const speedUpdate = tracker.record(downloadedBytes);
+                  this.emit({ downloadedBytes, totalBytes, currentProgress, ...(speedUpdate ?? {}) });
                   const now = Date.now();
                   if (now - lastDbProgressAt >= 250) {
                     lastDbProgressAt = now;
@@ -489,6 +520,8 @@ export class SyncEngine {
                 "application/pdf"
               );
               streaming = false;
+              clearInterval(speedTimer);
+              speedTimer = undefined;
               if (
                 this.cancelled ||
                 this.paused ||
@@ -524,7 +557,7 @@ export class SyncEngine {
               });
               success = true;
               completed++;
-              this.emit({ completed, currentProgress: 100 });
+              this.emit({ completed, currentProgress: 100, speedBytesPerSec: undefined, slowConnection: false });
             } catch (error) {
               if (this.cancelledJobIds.has(job.id)) {
                 this.cancelledJobIds.delete(job.id);
@@ -567,6 +600,8 @@ export class SyncEngine {
                   phase: "paused",
                   currentJobId: undefined,
                   current: message,
+                  speedBytesPerSec: undefined,
+                  slowConnection: false,
                 });
                 return;
               }
@@ -577,6 +612,10 @@ export class SyncEngine {
                   errorMessage: error instanceof Error ? error.message : "Download failed",
                   updatedAt: Date.now(),
                 });
+              }
+            } finally {
+              if (speedTimer) {
+                clearInterval(speedTimer);
               }
             }
           }
@@ -599,6 +638,8 @@ export class SyncEngine {
         currentJobId: undefined,
         currentCourse: undefined,
         currentProgress: this.cancelled ? this.state.currentProgress : 100,
+        speedBytesPerSec: undefined,
+        slowConnection: false,
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Sync could not be completed.";
@@ -613,6 +654,8 @@ export class SyncEngine {
         current: message,
         currentJobId: undefined,
         currentCourse: undefined,
+        speedBytesPerSec: undefined,
+        slowConnection: false,
       });
       throw error;
     } finally {

@@ -341,4 +341,61 @@ describe("SyncEngine shared controls", () => {
     expect(seenProgress[0]).toBeLessThan(100);
     expect(jobs[0]?.status).toBe("completed");
   });
+
+  it("emits download speed and slowConnection during slow streaming and clears them on completion", async () => {
+    vi.useFakeTimers();
+    try {
+      const header = new TextEncoder().encode("%PDF-1.4\n");
+      const pad = new Uint8Array(45 * 1024);
+      const totalSize = header.byteLength + pad.byteLength;
+      jobs.push({
+        id: "j1",
+        resourceId: "r1",
+        courseId: "c1",
+        title: "Lecture 1",
+        status: "pending",
+        progress: 0,
+        attempts: 0,
+        downloadedBytes: 0,
+        createdAt: 1,
+        updatedAt: 1,
+      });
+
+      const engine = new SyncEngine();
+      const observed: SyncState[] = [];
+      const unsub = engine.subscribe((state) => observed.push(state));
+
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => {
+          const stream = new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(header);
+              setTimeout(() => {
+                controller.enqueue(pad);
+                controller.close();
+              }, 1000);
+            },
+          });
+          return new Response(stream, {
+            status: 200,
+            headers: { "content-type": "application/pdf", "content-length": String(totalSize) },
+          });
+        })
+      );
+
+      const running = engine.process();
+      await vi.advanceTimersByTimeAsync(1100);
+      await running;
+      unsub();
+
+      const speedStates = observed.filter((state) => state.speedBytesPerSec !== undefined);
+      expect(speedStates.length).toBeGreaterThan(0);
+      expect(speedStates.some((state) => state.slowConnection)).toBe(true);
+      expect(engine.getState().speedBytesPerSec).toBeUndefined();
+      expect(engine.getState().slowConnection).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
