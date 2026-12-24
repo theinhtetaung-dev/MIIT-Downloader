@@ -287,3 +287,7 @@ html,body{background:var(--cream)}
   [data-theme="dark"] .side-link{color:#dfc29d}
   [data-theme="dark"] .side-link:hover,[data-theme="dark"] .side-link.active{color:#fff}
 }
+.side-link.theme-toggle,.side-link.theme-toggle:hover,.side-link.theme-toggle:active,.side-link.theme-toggle:focus{color:#765548;background:transparent;border-color:transparent;box-shadow:none;-webkit-tap-highlight-color:transparent}
+.side-link.theme-toggle:focus:not(:focus-visible){outline:none}
+.theme-pill-toggle{-webkit-tap-highlight-color:transparent}
+[data-theme="dark"] .side-link.theme-toggle,[data-theme="dark"] .side-link.theme-toggle:hover,[data-theme="dark"] .side-link.theme-toggle:active,[data-theme="dark"] .side-link.theme-toggle:focus{color:#dfc29d;background:transparent;border-color:transparent;box-shadow:none}

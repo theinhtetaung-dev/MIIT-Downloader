@@ -44,7 +44,7 @@ export function ThemeToggle({ variant = "sidebar", className = "" }: ThemeToggle
   const isDark = mounted && theme === "dark";
   const nextTheme: Theme = isDark ? "light" : "dark";
   const actionLabel = isDark ? "Switch to light mode" : "Switch to dark mode";
-  const shortLabel = isDark ? "Light" : "Dark";
+  const shortLabel = isDark ? "Dark" : "Light";
 
   function toggle() {
     setTheme(applyTheme(nextTheme));
@@ -60,7 +60,7 @@ export function ThemeToggle({ variant = "sidebar", className = "" }: ThemeToggle
         title={actionLabel}
         onClick={toggle}
       >
-        {isDark ? <Sun /> : <Moon />}
+        {isDark ? <Moon /> : <Sun />}
         <span>{shortLabel}</span>
       </button>
     );
@@ -75,7 +75,7 @@ export function ThemeToggle({ variant = "sidebar", className = "" }: ThemeToggle
       title={actionLabel}
       onClick={toggle}
     >
-      {isDark ? <Sun /> : <Moon />}
+      {isDark ? <Moon /> : <Sun />}
       <small>{shortLabel}</small>
     </button>
   );

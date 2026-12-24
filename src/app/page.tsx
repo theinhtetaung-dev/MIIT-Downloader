@@ -195,6 +195,23 @@ export default function Home() {
       <button
         type="button"
         className="clay-button small"
+        aria-label="Refresh page"
+        title="Refresh page"
+        disabled={progress.running}
+        onClick={() => {
+          if (!online) {
+            notify("You are offline. Connect to the internet to refresh.", "pink");
+            return;
+          }
+          window.location.reload();
+        }}
+      >
+        <RefreshCw />
+        Refresh
+      </button>
+      <button
+        type="button"
+        className="clay-button small"
         onClick={() => {
           setSignOutError("");
           setSignOutOpen(true);

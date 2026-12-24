@@ -162,7 +162,7 @@ export default function Library() {
           {openError && <div className="confirm-error">{openError}</div>}
           <div className="open-actions">
             <Link
-              className="clay-button mint"
+              className="clay-button"
               href={`/reader/${openTarget.id}`}
               onClick={() => setOpenTarget(undefined)}
             >
@@ -171,7 +171,7 @@ export default function Library() {
             </Link>
             <button
               type="button"
-              className="clay-button"
+              className="clay-button mint"
               disabled={!preparedFile}
               onClick={openInSystemViewer}
             >
