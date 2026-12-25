@@ -1,3 +1,5 @@
+import { mimeFromFilename } from "../lms/file";
+
 const rootFolder = "lms-offline-pdfs";
 
 async function root() {
@@ -11,9 +13,10 @@ export async function writePdf(key: string, blob: Blob) {
   try { await writable.write(blob); await writable.close(); } catch (error) { await writable.abort(); throw error; }
 }
 export async function readPdf(key: string) { return (await (await root()).getFileHandle(key)).getFile(); }
-export async function readPdfAsFile(key: string, filename: string) {
+export async function readPdfAsFile(key: string, filename: string, mimeType?: string) {
   const file = await readPdf(key);
-  return new File([file], filename, { type: "application/pdf" });
+  const type = mimeType || mimeFromFilename(filename) || file.type || "application/octet-stream";
+  return new File([file], filename, { type });
 }
 export async function savePdfToDownloads(key: string, filename: string) {
   const file = await readPdf(key);

@@ -39,7 +39,7 @@ export default function DownloadsPage() {
     if (!resource?.localStorageKey) return;
     setSavingId(job.id);
     setSaveError("");
-    try { await savePdfToDownloads(resource.localStorageKey, resource.filename || `${job.title}.pdf`); }
+    try { await savePdfToDownloads(resource.localStorageKey, resource.filename || job.title); }
     catch (reason) { setSaveError(reason instanceof Error ? reason.message : "The file could not be saved to Downloads."); }
     finally { setSavingId(undefined); }
   }

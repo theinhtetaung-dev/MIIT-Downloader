@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DownloadJob } from "@/types/models";
 
-const { jobs, getResource, updateJob, deleteJob, updateResource } = vi.hoisted(() => ({
+const { jobs, getResource, updateJob, deleteJob, updateResource, writePdf } = vi.hoisted(() => ({
   jobs: [] as DownloadJob[],
-  getResource: vi.fn(async (): Promise<{ fileSize?: number } | undefined> => undefined),
+  getResource: vi.fn(async (): Promise<{ fileSize?: number; filename?: string; mimeType?: string; directFileUrl?: string } | undefined> => undefined),
   updateJob: vi.fn(async (id: string, patch: Partial<DownloadJob>) => {
     const job = jobs.find((item) => item.id === id);
     if (job) {
@@ -17,6 +17,7 @@ const { jobs, getResource, updateJob, deleteJob, updateResource } = vi.hoisted((
     }
   }),
   updateResource: vi.fn(async () => 1),
+  writePdf: vi.fn(async () => undefined),
 }));
 
 vi.mock("@/lib/db/schema", () => ({
@@ -45,7 +46,7 @@ vi.mock("@/lib/db/schema", () => ({
 }));
 
 vi.mock("@/lib/storage/opfs", () => ({
-  writePdf: vi.fn(async () => undefined),
+  writePdf,
 }));
 
 import { SyncEngine, type SyncState } from "./engine";
@@ -71,6 +72,7 @@ describe("SyncEngine shared controls", () => {
     updateJob.mockClear();
     deleteJob.mockClear();
     updateResource.mockClear();
+    writePdf.mockClear();
     vi.stubGlobal("navigator", { onLine: true });
   });
 
@@ -394,6 +396,105 @@ describe("SyncEngine shared controls", () => {
       expect(speedStates.some((state) => state.slowConnection)).toBe(true);
       expect(engine.getState().speedBytesPerSec).toBeUndefined();
       expect(engine.getState().slowConnection).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("downloads pptx, docx, txt, c, py, and html files with their real extensions and MIME types", async () => {
+    const cases = [
+      { id: "j1", resourceId: "r1", title: "Slides", filename: "slides.pptx", mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation", body: "PK\u0003\u0004" },
+      { id: "j2", resourceId: "r2", title: "Report", filename: "report.docx", mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", body: "PK\u0003\u0004" },
+      { id: "j3", resourceId: "r3", title: "Notes", filename: "notes.txt", mime: "text/plain; charset=utf-8", body: "hello" },
+      { id: "j4", resourceId: "r4", title: "Lab 1", filename: "main.c", mime: "text/x-c", body: "int main(void) { return 0; }" },
+      { id: "j5", resourceId: "r5", title: "Script", filename: "app.py", mime: "text/x-python", body: "print('ok')" },
+      { id: "j6", resourceId: "r6", title: "Web Page", filename: "index.html", mime: "text/html; charset=utf-8", body: "<h1>Hi</h1>" },
+    ];
+
+    for (const [index, item] of cases.entries()) {
+      jobs.push({
+        id: item.id,
+        resourceId: item.resourceId,
+        courseId: "c1",
+        title: item.title,
+        status: "pending",
+        progress: 0,
+        attempts: 0,
+        downloadedBytes: 0,
+        createdAt: index + 1,
+        updatedAt: index + 1,
+      });
+    }
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const found = cases.find((item) => url.includes(`/${item.resourceId}/`))!;
+        const bytes = new TextEncoder().encode(found.body);
+        return new Response(bytes, {
+          status: 200,
+          headers: {
+            "content-type": "application/vnd.lms-offline-resource",
+            "x-lms-content-type": found.mime,
+            "x-lms-filename": encodeURIComponent(found.filename),
+            "content-length": String(bytes.byteLength),
+          },
+        });
+      })
+    );
+
+    const engine = new SyncEngine();
+    await engine.process();
+
+    expect(engine.getState().failed).toBe(0);
+    expect(jobs.every((job) => job.status === "completed")).toBe(true);
+    for (const item of cases) {
+      expect(writePdf).toHaveBeenCalledWith(`${item.resourceId}-${item.filename}`, expect.any(Blob));
+      expect(updateResource).toHaveBeenCalledWith(
+        item.resourceId,
+        expect.objectContaining({
+          localStorageKey: `${item.resourceId}-${item.filename}`,
+          filename: item.filename,
+          status: "completed",
+        })
+      );
+    }
+  });
+
+  it("still rejects corrupted PDF responses without %PDF- header", async () => {
+    vi.useFakeTimers();
+    try {
+      jobs.push({
+        id: "j-bad-pdf",
+        resourceId: "r-bad",
+        courseId: "c1",
+        title: "Broken Lecture",
+        status: "pending",
+        progress: 0,
+        attempts: 0,
+        downloadedBytes: 0,
+        createdAt: 1,
+        updatedAt: 1,
+      });
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => new Response("not-a-pdf", {
+          status: 200,
+          headers: {
+            "content-type": "application/vnd.lms-offline-resource",
+            "x-lms-content-type": "application/pdf",
+            "x-lms-filename": "broken.pdf",
+          },
+        }))
+      );
+
+      const engine = new SyncEngine();
+      const running = engine.process();
+      await vi.advanceTimersByTimeAsync(25_000);
+      await running;
+
+      expect(jobs[0]?.status).toBe("failed");
+      expect(jobs[0]?.errorMessage).toBe("The downloaded file is not a valid PDF.");
     } finally {
       vi.useRealTimers();
     }

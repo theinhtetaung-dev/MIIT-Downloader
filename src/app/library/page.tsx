@@ -8,17 +8,20 @@ import { DeleteConfirmDialog } from "@/components/DeleteConfirmDialog";
 import { DotsLoader } from "@/components/DotsLoader";
 import { PageClouds } from "@/components/PageClouds";
 import { db } from "@/lib/db/schema";
+import { isHtmlResource, isPdfResource } from "@/lib/lms/file";
 import { deletePdf, readPdfAsFile, savePdfToDownloads } from "@/lib/storage/opfs";
 import { useLiveData, useLiveDataStatus } from "@/hooks/useLiveData";
 
 type DeleteTarget = { kind: "file" | "course"; id: string; title: string };
 
-function canSharePdfFiles() {
+function canShareFiles(file?: File) {
   if (typeof navigator === "undefined" || typeof navigator.share !== "function" || typeof navigator.canShare !== "function") {
     return false;
   }
   try {
-    return navigator.canShare({ files: [new File(["%PDF-"], "lecture.pdf", { type: "application/pdf" })] });
+    return navigator.canShare({
+      files: [file ?? new File(["%PDF-"], "lecture.pdf", { type: "application/pdf" })],
+    });
   } catch {
     return false;
   }
@@ -45,9 +48,9 @@ export default function Library() {
     setOpenError("");
     if (!openTarget?.localStorageKey) return;
     let active = true;
-    void readPdfAsFile(openTarget.localStorageKey, openTarget.filename || `${openTarget.title}.pdf`)
+    void readPdfAsFile(openTarget.localStorageKey, openTarget.filename || openTarget.title, openTarget.mimeType)
       .then((file) => { if (active) setPreparedFile(file); })
-      .catch((reason) => { if (active) setOpenError(reason instanceof Error ? reason.message : "Could not prepare this PDF."); });
+      .catch((reason) => { if (active) setOpenError(reason instanceof Error ? reason.message : "Could not prepare this file."); });
     return () => { active = false; };
   }, [openTarget]);
   const downloadedCourses = courses.filter((course) => resources.some((resource) => resource.courseId === course.id));
@@ -79,7 +82,7 @@ export default function Library() {
     if (!resource.localStorageKey) return;
     setSavingId(resource.id);
     setSaveError("");
-    try { await savePdfToDownloads(resource.localStorageKey, resource.filename || `${resource.title}.pdf`); }
+    try { await savePdfToDownloads(resource.localStorageKey, resource.filename || resource.title); }
     catch (reason) { setSaveError(reason instanceof Error ? reason.message : "The file could not be saved to Downloads."); }
     finally { setSavingId(undefined); }
   }
@@ -110,7 +113,7 @@ export default function Library() {
       setOpenTarget(undefined);
     } catch (reason) {
       if (reason instanceof DOMException && reason.name === "AbortError") return;
-      setOpenError(reason instanceof Error ? reason.message : "Could not open in another PDF app.");
+      setOpenError(reason instanceof Error ? reason.message : "Could not open in another app.");
     }
   }
 
@@ -154,31 +157,52 @@ export default function Library() {
           <div className="confirm-icon open-icon">
             <FileText />
           </div>
-          <span className="eyebrow">OPEN PDF</span>
+          <span className="eyebrow">{isPdfResource(openTarget) ? "OPEN PDF" : "OPEN FILE"}</span>
           <h2 id="open-pdf-title">{openTarget.title}</h2>
           <p id="open-pdf-description">
-            Choose whether to open this PDF in the app viewer or with your system PDF viewer.
+            {isPdfResource(openTarget)
+              ? "Choose whether to open this PDF in the app viewer or with your system PDF viewer."
+              : isHtmlResource(openTarget)
+                ? "Save this HTML file to Downloads or share it to another app."
+                : "Save this file to Downloads, open it with your browser/system, or share it with another app."}
           </p>
           {openError && <div className="confirm-error">{openError}</div>}
           <div className="open-actions">
-            <Link
-              className="clay-button"
-              href={`/reader/${openTarget.id}`}
-              onClick={() => setOpenTarget(undefined)}
-            >
-              <BookOpen />
-              <span>App PDF viewer</span>
-            </Link>
-            <button
-              type="button"
-              className="clay-button mint"
-              disabled={!preparedFile}
-              onClick={openInSystemViewer}
-            >
-              <ExternalLink />
-              <span>Browser / system viewer</span>
-            </button>
-            {canSharePdfFiles() && (
+            {isPdfResource(openTarget) ? (
+              <Link
+                className="clay-button"
+                href={`/reader/${openTarget.id}`}
+                onClick={() => setOpenTarget(undefined)}
+              >
+                <BookOpen />
+                <span>App PDF viewer</span>
+              </Link>
+            ) : (
+              <button
+                type="button"
+                className="clay-button mint"
+                disabled={savingId === openTarget.id}
+                onClick={() => {
+                  void saveToDownloads(openTarget);
+                  setOpenTarget(undefined);
+                }}
+              >
+                <Download />
+                <span>Save to Downloads</span>
+              </button>
+            )}
+            {!isHtmlResource(openTarget) && (
+              <button
+                type="button"
+                className={`clay-button${isPdfResource(openTarget) ? " mint" : ""}`}
+                disabled={!preparedFile}
+                onClick={openInSystemViewer}
+              >
+                <ExternalLink />
+                <span>Browser / system viewer</span>
+              </button>
+            )}
+            {canShareFiles(preparedFile) && (
               <button
                 type="button"
                 className="clay-button"
@@ -186,7 +210,7 @@ export default function Library() {
                 onClick={() => void openWithOtherApp()}
               >
                 <Share2 />
-                <span>Other PDF app</span>
+                <span>{isPdfResource(openTarget) ? "Other PDF app" : "Other app"}</span>
               </button>
             )}
           </div>

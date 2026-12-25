@@ -5,6 +5,7 @@ import { AppSidebar } from "@/components/AppSidebar";
 import { DotsLoader } from "@/components/DotsLoader";
 import { PageClouds } from "@/components/PageClouds";
 import { db } from "@/lib/db/schema";
+import { isPdfResource } from "@/lib/lms/file";
 import { computeFitScale, effectivePageRotation, parsePageInput, rotateClockwise } from "@/lib/reader/page";
 import { readPdf } from "@/lib/storage/opfs";
 
@@ -28,7 +29,10 @@ export default function Reader({ params }: { params: Promise<{ resourceId: strin
       try {
         const resource = await db.resources.get(resourceId);
         if (!resource?.localStorageKey) {
-          throw new Error("This PDF is not available offline.");
+          throw new Error("This file is not available offline.");
+        }
+        if (!isPdfResource(resource)) {
+          throw new Error("This file is not a PDF. Use Save to Downloads in the library to open it.");
         }
         setTitle(resource.title);
         const file = await readPdf(resource.localStorageKey);

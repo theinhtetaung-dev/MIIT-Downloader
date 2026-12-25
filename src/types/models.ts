@@ -3,7 +3,7 @@ export type DownloadStatus = "pending" | "downloading" | "paused" | "completed" 
 export interface Course { id: string; code: string; name: string; remoteUrl: string; lastSyncedAt?: number }
 export interface Section { id: string; courseId: string; name: string; order: number }
 export interface Resource {
-  id: string; courseId: string; sectionId: string; title: string; filename?: string;
+  id: string; courseId: string; sectionId: string; title: string; filename?: string; mimeType?: string;
   resourceUrl: string; directFileUrl?: string; localStorageKey?: string; fileSize?: number;
   etag?: string; lastModified?: string; contentHash?: string; status: DownloadStatus;
   downloadedAt?: number; availableRemotely: boolean;

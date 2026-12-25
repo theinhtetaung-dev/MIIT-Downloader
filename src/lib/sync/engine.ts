@@ -2,6 +2,7 @@
 import { db } from "@/lib/db/schema";
 import { DownloadSpeedTracker } from "../network";
 import { writePdf } from "@/lib/storage/opfs";
+import { isPdfResource, resolveDownloadMetadata } from "../lms/file";
 import { compareResource } from "./compare";
 import type { Course, DownloadJob, Resource, Section } from "@/types/models";
 
@@ -223,7 +224,7 @@ export class SyncEngine {
             name: string;
             resources: Pick<
               Resource,
-              "id" | "title" | "resourceUrl" | "directFileUrl" | "filename" | "fileSize" | "etag" | "lastModified"
+              "id" | "title" | "resourceUrl" | "directFileUrl" | "filename" | "mimeType" | "fileSize" | "etag" | "lastModified"
             >[];
           }[];
         };
@@ -492,6 +493,19 @@ export class SyncEngine {
               }
               const headerBytes = Number(response.headers.get("content-length")) || undefined;
               const resource = await db.resources.get?.(job.resourceId);
+              const rawHeaderFilename = response.headers.get("x-lms-filename");
+              let headerFilename: string | undefined;
+              if (rawHeaderFilename) {
+                try { headerFilename = decodeURIComponent(rawHeaderFilename); } catch { headerFilename = rawHeaderFilename; }
+              }
+              const { filename, mimeType } = resolveDownloadMetadata({
+                headerFilename,
+                existingFilename: resource?.filename,
+                url: resource?.directFileUrl,
+                title: job.title,
+                headerMime: response.headers.get("x-lms-content-type") ?? response.headers.get("content-type") ?? undefined,
+                existingMime: resource?.mimeType,
+              });
               const totalBytes = headerBytes || resource?.fileSize || undefined;
               let lastDbProgressAt = 0;
               let streaming = true;
@@ -517,7 +531,7 @@ export class SyncEngine {
                     });
                   }
                 },
-                "application/pdf"
+                mimeType
               );
               streaming = false;
               clearInterval(speedTimer);
@@ -531,18 +545,19 @@ export class SyncEngine {
                 throw new DOMException("Sync interrupted", "AbortError");
               }
               if (
-                blob.type !== "application/pdf" ||
-                blob.size < 5 ||
-                (await blob.slice(0, 5).text()) !== "%PDF-"
+                isPdfResource({ filename, mimeType }) &&
+                (blob.size < 5 || (await blob.slice(0, 5).text()) !== "%PDF-")
               ) {
                 throw new Error("The downloaded file is not a valid PDF.");
               }
-              const key = `${job.resourceId}-${safeName(job.title)}.pdf`;
+              const savedFilename = safeName(filename);
+              const key = `${job.resourceId}-${savedFilename}`;
               await writePdf(key, blob);
               await db.transaction("rw", db.resources, db.downloadQueue, async () => {
                 await db.resources.update(job.resourceId, {
                   localStorageKey: key,
-                  filename: `${safeName(job.title)}.pdf`,
+                  filename: savedFilename,
+                  mimeType,
                   fileSize: blob.size,
                   status: "completed",
                   downloadedAt: Date.now(),

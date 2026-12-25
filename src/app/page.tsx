@@ -136,7 +136,7 @@ export default function Home() {
     }
     setError("");
     notify(
-      courseId ? "Scanning this course for every PDF resource" : "Scanning all course resources",
+      courseId ? "Scanning this course for every resource" : "Scanning all course resources",
       "cream"
     );
     async function refreshSyncedTimes() {
@@ -227,7 +227,7 @@ export default function Home() {
 
       <section className="app-content">
         <div className="page-heading"><div><span className="eyebrow">MY LMS</span><h1>Courses dashboard</h1></div><button className="clay-button mint sync-all" disabled={!online || progress.running || !courses.length} onClick={() => void sync()}>{progress.running && !progress.courseId ? <span className="mini-spinner"/> : <RefreshCw/>}<span>{progress.running ? "Syncing..." : "Sync all"}</span></button></div>
-        {!online && <div className="paper-alert">You are offline. Your downloaded PDFs are still ready to read.</div>}
+        {!online && <div className="paper-alert">You are offline. Your downloaded files are still ready.</div>}
         {error && <div className="paper-alert danger">{error}</div>}
         <div className="kpi-grid">
           <Kpi label="Courses" value={courses.length} tone="yellow" icon={<BookOpen/>}/><Kpi label="Downloaded" value={completedCount} tone="mint" icon={<Check/>}/>
@@ -350,7 +350,7 @@ export default function Home() {
           <span className="eyebrow">CONFIRM SIGN OUT</span>
           <h2 id="signout-title">Sign out from LMS?</h2>
           <p id="signout-description">
-            You will need to sign in again to sync new course files. Your downloaded PDFs stay saved offline.
+            You will need to sign in again to sync new course files. Your downloaded files stay saved offline.
           </p>
           {signOutError && <div className="confirm-error">{signOutError}</div>}
           <div className="confirm-actions">

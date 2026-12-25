@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sessionFromRequest, unauthorized } from "@/lib/lms/api";
 import { lmsFetch } from "@/lib/lms/http";
+import { filenameFromUrl, parseContentDispositionFilename } from "@/lib/lms/file";
 import { parseCourseResources } from "@/lib/lms/parser";
 
 export async function GET(request: NextRequest, context: { params: Promise<{ courseId: string }> }) {
@@ -13,13 +14,11 @@ export async function GET(request: NextRequest, context: { params: Promise<{ cou
     section.resources = await Promise.all(section.resources.map(async (resource) => {
       try {
         const file = await fetch(new URL(resource.resourceUrl, session.baseUrl), { method: "HEAD", headers: { cookie: session.cookie }, redirect: "follow", signal: AbortSignal.timeout(15_000) });
-        const disposition = file.headers.get("content-disposition") ?? "";
-        const encodedName = disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
-        const plainName = disposition.match(/filename=["']?([^"';]+)/i)?.[1];
+        const filename = parseContentDispositionFilename(file.headers.get("content-disposition")) ?? filenameFromUrl(file.url);
         return {
           ...resource,
           directFileUrl: file.url,
-          filename: encodedName ? decodeURIComponent(encodedName) : plainName,
+          filename,
           mimeType: file.headers.get("content-type") ?? undefined,
           fileSize: Number(file.headers.get("content-length")) || undefined,
           etag: file.headers.get("etag") ?? undefined,
