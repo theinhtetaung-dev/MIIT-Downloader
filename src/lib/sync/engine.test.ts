@@ -401,14 +401,14 @@ describe("SyncEngine shared controls", () => {
     }
   });
 
-  it("downloads pptx, docx, txt, c, py, and html files with their real extensions and MIME types", async () => {
+  it("downloads pptx, docx, txt, c, py, and html files using title with real extensions", async () => {
     const cases = [
-      { id: "j1", resourceId: "r1", title: "Slides", filename: "slides.pptx", mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation", body: "PK\u0003\u0004" },
-      { id: "j2", resourceId: "r2", title: "Report", filename: "report.docx", mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", body: "PK\u0003\u0004" },
-      { id: "j3", resourceId: "r3", title: "Notes", filename: "notes.txt", mime: "text/plain; charset=utf-8", body: "hello" },
-      { id: "j4", resourceId: "r4", title: "Lab 1", filename: "main.c", mime: "text/x-c", body: "int main(void) { return 0; }" },
-      { id: "j5", resourceId: "r5", title: "Script", filename: "app.py", mime: "text/x-python", body: "print('ok')" },
-      { id: "j6", resourceId: "r6", title: "Web Page", filename: "index.html", mime: "text/html; charset=utf-8", body: "<h1>Hi</h1>" },
+      { id: "j1", resourceId: "r1", title: "Slides", serverFilename: "1734928172_slides.pptx", expectedFilename: "Slides.pptx", mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation", body: "PK\u0003\u0004" },
+      { id: "j2", resourceId: "r2", title: "Report", serverFilename: "99112233.docx", expectedFilename: "Report.docx", mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", body: "PK\u0003\u0004" },
+      { id: "j3", resourceId: "r3", title: "Notes", serverFilename: "445566.txt", expectedFilename: "Notes.txt", mime: "text/plain; charset=utf-8", body: "hello" },
+      { id: "j4", resourceId: "r4", title: "Lab 1", serverFilename: "884422.c", expectedFilename: "Lab 1.c", mime: "text/x-c", body: "int main(void) { return 0; }" },
+      { id: "j5", resourceId: "r5", title: "Script", serverFilename: "776655.py", expectedFilename: "Script.py", mime: "text/x-python", body: "print('ok')" },
+      { id: "j6", resourceId: "r6", title: "Web Page", serverFilename: "332211.html", expectedFilename: "Web Page.html", mime: "text/html; charset=utf-8", body: "<h1>Hi</h1>" },
     ];
 
     for (const [index, item] of cases.entries()) {
@@ -436,7 +436,7 @@ describe("SyncEngine shared controls", () => {
           headers: {
             "content-type": "application/vnd.lms-offline-resource",
             "x-lms-content-type": found.mime,
-            "x-lms-filename": encodeURIComponent(found.filename),
+            "x-lms-filename": encodeURIComponent(found.serverFilename),
             "content-length": String(bytes.byteLength),
           },
         });
@@ -449,12 +449,12 @@ describe("SyncEngine shared controls", () => {
     expect(engine.getState().failed).toBe(0);
     expect(jobs.every((job) => job.status === "completed")).toBe(true);
     for (const item of cases) {
-      expect(writePdf).toHaveBeenCalledWith(`${item.resourceId}-${item.filename}`, expect.any(Blob));
+      expect(writePdf).toHaveBeenCalledWith(`${item.resourceId}-${item.expectedFilename}`, expect.any(Blob));
       expect(updateResource).toHaveBeenCalledWith(
         item.resourceId,
         expect.objectContaining({
-          localStorageKey: `${item.resourceId}-${item.filename}`,
-          filename: item.filename,
+          localStorageKey: `${item.resourceId}-${item.expectedFilename}`,
+          filename: item.expectedFilename,
           status: "completed",
         })
       );
@@ -498,5 +498,55 @@ describe("SyncEngine shared controls", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("passes folder pluginfile URLs in POST body when downloading non-numeric folder resources", async () => {
+    getResource.mockResolvedValue({
+      filename: "lecture1.pptx",
+      directFileUrl: "https://lms.example.edu/pluginfile.php/99/mod_folder/content/0/lecture1.pptx",
+    });
+    jobs.push({
+      id: "j-folder",
+      resourceId: "folder-a1b2c3d4e5f60708",
+      courseId: "c1",
+      title: "Lecture 1",
+      status: "pending",
+      progress: 0,
+      attempts: 0,
+      downloadedBytes: 0,
+      createdAt: 1,
+      updatedAt: 1,
+    });
+
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      const payload = JSON.parse(String(init?.body ?? "{}"));
+      expect(payload.directFileUrl).toBe("https://lms.example.edu/pluginfile.php/99/mod_folder/content/0/lecture1.pptx");
+      const bytes = new TextEncoder().encode("PK\u0003\u0004");
+      return new Response(bytes, {
+        status: 200,
+        headers: {
+          "content-type": "application/vnd.lms-offline-resource",
+          "x-lms-content-type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+          "x-lms-filename": "lecture1.pptx",
+        },
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const engine = new SyncEngine();
+    await engine.process();
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/lms/resources/folder-a1b2c3d4e5f60708/download",
+      expect.objectContaining({ method: "POST" })
+    );
+    expect(jobs[0]?.status).toBe("completed");
+    expect(updateResource).toHaveBeenCalledWith(
+      "folder-a1b2c3d4e5f60708",
+      expect.objectContaining({
+        filename: "Lecture 1.pptx",
+        status: "completed",
+      })
+    );
   });
 });

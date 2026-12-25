@@ -2,7 +2,7 @@
 import { db } from "@/lib/db/schema";
 import { DownloadSpeedTracker } from "../network";
 import { writePdf } from "@/lib/storage/opfs";
-import { isPdfResource, resolveDownloadMetadata } from "../lms/file";
+import { isPdfResource, resolveDownloadMetadata, safeFilename } from "../lms/file";
 import { compareResource } from "./compare";
 import type { Course, DownloadJob, Resource, Section } from "@/types/models";
 
@@ -479,9 +479,18 @@ export class SyncEngine {
                   this.emit(speedUpdate);
                 }
               }, 1000);
-              const response = await fetch(`/api/lms/resources/${job.resourceId}/download`, {
+              const resource = await db.resources.get?.(job.resourceId);
+              const response = await fetch(`/api/lms/resources/${encodeURIComponent(job.resourceId)}/download`, {
                 method: "POST",
-                headers: { "x-lms-sync-request": "1" },
+                headers: {
+                  "content-type": "application/json",
+                  "x-lms-sync-request": "1",
+                },
+                body: JSON.stringify(
+                  resource
+                    ? { resourceUrl: resource.resourceUrl, directFileUrl: resource.directFileUrl }
+                    : {}
+                ),
                 signal: controller.signal,
               });
               if (response.status === 401) {
@@ -492,7 +501,6 @@ export class SyncEngine {
                 throw new Error((await response.json()).error ?? "Download failed.");
               }
               const headerBytes = Number(response.headers.get("content-length")) || undefined;
-              const resource = await db.resources.get?.(job.resourceId);
               const rawHeaderFilename = response.headers.get("x-lms-filename");
               let headerFilename: string | undefined;
               if (rawHeaderFilename) {
@@ -550,7 +558,7 @@ export class SyncEngine {
               ) {
                 throw new Error("The downloaded file is not a valid PDF.");
               }
-              const savedFilename = safeName(filename);
+              const savedFilename = safeFilename(filename);
               const key = `${job.resourceId}-${savedFilename}`;
               await writePdf(key, blob);
               await db.transaction("rw", db.resources, db.downloadQueue, async () => {
@@ -712,4 +720,3 @@ async function responseToBlob(response: Response, onProgress: (downloadedBytes: 
   }
   return new Blob(chunks as BlobPart[], { type: mimeType });
 }
-function safeName(value: string) { return value.replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-").trim().slice(0, 100) || "lecture"; }

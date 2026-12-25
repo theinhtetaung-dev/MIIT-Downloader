@@ -18,8 +18,8 @@ export async function readPdfAsFile(key: string, filename: string, mimeType?: st
   const type = mimeType || mimeFromFilename(filename) || file.type || "application/octet-stream";
   return new File([file], filename, { type });
 }
-export async function savePdfToDownloads(key: string, filename: string) {
-  const file = await readPdf(key);
+export async function savePdfToDownloads(key: string, filename: string, mimeType?: string) {
+  const file = await readPdfAsFile(key, filename, mimeType);
   const url = URL.createObjectURL(file);
   const anchor = document.createElement("a");
   anchor.href = url;
@@ -28,7 +28,7 @@ export async function savePdfToDownloads(key: string, filename: string) {
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 export async function deletePdf(key: string) {
   const directory = await root();

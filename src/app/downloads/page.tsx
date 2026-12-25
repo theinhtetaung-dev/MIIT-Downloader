@@ -2,12 +2,14 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { AlertCircle, Check, Download, FileText, Pause, Play, Trash2, X } from "lucide-react";
+import { AlertCircle, Check, Download, Pause, Play, Trash2, X } from "lucide-react";
 import { AppSidebar } from "@/components/AppSidebar";
 import { DeleteConfirmDialog } from "@/components/DeleteConfirmDialog";
 import { DotsLoader } from "@/components/DotsLoader";
+import { FileTypeIcon } from "@/components/FileTypeIcon";
 import { PageClouds } from "@/components/PageClouds";
 import { db } from "@/lib/db/schema";
+import { resolveSaveFilename } from "@/lib/lms/file";
 import { useLiveData, useLiveDataStatus, useSyncState } from "@/hooks/useLiveData";
 import { syncEngine } from "@/lib/sync/engine";
 import type { DownloadJob } from "@/types/models";
@@ -39,7 +41,7 @@ export default function DownloadsPage() {
     if (!resource?.localStorageKey) return;
     setSavingId(job.id);
     setSaveError("");
-    try { await savePdfToDownloads(resource.localStorageKey, resource.filename || job.title); }
+    try { await savePdfToDownloads(resource.localStorageKey, resolveSaveFilename(resource, job.title), resource.mimeType); }
     catch (reason) { setSaveError(reason instanceof Error ? reason.message : "The file could not be saved to Downloads."); }
     finally { setSavingId(undefined); }
   }
@@ -87,7 +89,7 @@ export default function DownloadsPage() {
     const isSlow = showSpeed && Boolean(progress.slowConnection);
     const canPause = progress.running && !progress.paused && (progress.currentJobId === job.id || job.status === "pending");
     return <article className="history-row" key={job.id}>
-      <div className={`history-file-icon ${job.status}`}>{job.status === "completed" ? <FileText/> : job.status === "failed" ? <AlertCircle/> : <Download/>}</div>
+      <div className={`history-file-icon ${job.status}`}>{job.status === "completed" ? <FileTypeIcon resource={resource ?? { filename: job.title }}/> : job.status === "failed" ? <AlertCircle/> : <Download/>}</div>
       <div className="history-file-copy"><strong>{job.title}</strong><span>{course ? `${course.code} · ${course.name}` : "Lecture file"}</span>{showProgressBar && <div className={`history-progress${isIndeterminate ? " indeterminate" : ""}`}><i className={job.status === "failed" ? "failed" : ""} style={isIndeterminate ? undefined : { width: `${percent}%` }}/></div>}{(speedLabel || isSlow) && <div className="sync-speed-meta">{speedLabel && <small className="sync-speed-value">{speedLabel}</small>}{isSlow && <em className="slow-connection-tag">Slow connection</em>}</div>}</div>
       <div className="history-detail"><small>SIZE</small><strong>{bytes ? formatBytes(bytes) : "Unknown"}</strong></div>
       <div className="history-detail history-time"><small>{job.status === "completed" ? "DOWNLOADED" : "UPDATED"}</small><strong>{formatDateTime(timestamp)}</strong></div>

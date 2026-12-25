@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, BookOpen, ChevronDown, Download, ExternalLink, FileText, Share2, Trash2, X } from "lucide-react";
+import { ArrowRight, BookOpen, ChevronDown, Download, ExternalLink, Share2, Trash2, X } from "lucide-react";
 import { AppSidebar } from "@/components/AppSidebar";
 import { DeleteConfirmDialog } from "@/components/DeleteConfirmDialog";
 import { DotsLoader } from "@/components/DotsLoader";
+import { FileTypeIcon } from "@/components/FileTypeIcon";
 import { PageClouds } from "@/components/PageClouds";
 import { db } from "@/lib/db/schema";
-import { isHtmlResource, isPdfResource } from "@/lib/lms/file";
+import { isPdfResource, resolveSaveFilename } from "@/lib/lms/file";
 import { deletePdf, readPdfAsFile, savePdfToDownloads } from "@/lib/storage/opfs";
 import { useLiveData, useLiveDataStatus } from "@/hooks/useLiveData";
 
@@ -48,7 +49,7 @@ export default function Library() {
     setOpenError("");
     if (!openTarget?.localStorageKey) return;
     let active = true;
-    void readPdfAsFile(openTarget.localStorageKey, openTarget.filename || openTarget.title, openTarget.mimeType)
+    void readPdfAsFile(openTarget.localStorageKey, resolveSaveFilename(openTarget), openTarget.mimeType)
       .then((file) => { if (active) setPreparedFile(file); })
       .catch((reason) => { if (active) setOpenError(reason instanceof Error ? reason.message : "Could not prepare this file."); });
     return () => { active = false; };
@@ -82,7 +83,7 @@ export default function Library() {
     if (!resource.localStorageKey) return;
     setSavingId(resource.id);
     setSaveError("");
-    try { await savePdfToDownloads(resource.localStorageKey, resource.filename || resource.title); }
+    try { await savePdfToDownloads(resource.localStorageKey, resolveSaveFilename(resource), resource.mimeType); }
     catch (reason) { setSaveError(reason instanceof Error ? reason.message : "The file could not be saved to Downloads."); }
     finally { setSavingId(undefined); }
   }
@@ -128,7 +129,7 @@ export default function Library() {
         return <button className={`library-course-card ${active ? "active" : ""}`} aria-pressed={active} key={course.id} onClick={() => { setSelectedCourseId(course.id); setCoursePickerOpen(false); }}><span className="rail-course-icon"><BookOpen/></span><span><small>{course.code}</small><strong>{course.name}</strong><em>{count} offline {count === 1 ? "file" : "files"}</em></span><ArrowRight/></button>;
       })}</div></aside>
       <section className="library-detail paper-card">
-        {selectedCourse ? <><header className="library-detail-head"><div><span className="course-code">{selectedCourse.code}</span><h2>{selectedCourse.name}</h2><p>{selectedResources.length} downloaded {selectedResources.length === 1 ? "file" : "files"}</p></div><button className="delete-course" onClick={() => setDeleteTarget({ kind: "course", id: selectedCourse.id, title: selectedCourse.name })}><Trash2/>Delete course files</button></header>{saveError && <div className="library-save-error">{saveError}</div>}<div className="course-folders">{sections.filter((section) => section.courseId === selectedCourse.id).map((section) => <div className="folder" key={section.id}><h3><ChevronDown/>{section.name}</h3>{selectedResources.filter((resource) => resource.sectionId === section.id).map((resource) => <div className="file-row" key={resource.id}><button type="button" className="file" onClick={() => setOpenTarget(resource)}><span className="pdf-icon"><FileText/></span><span><strong>{resource.title}</strong><small>{resource.fileSize ? `${(resource.fileSize / 1048576).toFixed(1)} MB` : "Available offline"}</small></span><b>Open <ArrowRight/></b></button><button className="save-file" disabled={savingId === resource.id} aria-label={`Save ${resource.title} to Downloads`} title="Save to Downloads" onClick={() => void saveToDownloads(resource)}>{savingId === resource.id ? <span className="mini-spinner"/> : <Download/>}<span>Save</span></button><button className="delete-file" aria-label={`Delete ${resource.title}`} title="Delete specific file" onClick={() => setDeleteTarget({ kind: "file", id: resource.id, title: resource.title })}><Trash2/><span>Delete</span></button></div>)}</div>)}</div></> : <div className="library-detail-empty"><BookOpen/><h2>Select a course</h2><p>Choose a course above to view its offline folders and files.</p></div>}
+        {selectedCourse ? <><header className="library-detail-head"><div><span className="course-code">{selectedCourse.code}</span><h2>{selectedCourse.name}</h2><p>{selectedResources.length} downloaded {selectedResources.length === 1 ? "file" : "files"}</p></div><button className="delete-course" onClick={() => setDeleteTarget({ kind: "course", id: selectedCourse.id, title: selectedCourse.name })}><Trash2/>Delete course files</button></header>{saveError && <div className="library-save-error">{saveError}</div>}<div className="course-folders">{sections.filter((section) => section.courseId === selectedCourse.id).map((section) => <div className="folder" key={section.id}><h3><ChevronDown/>{section.name}</h3>{selectedResources.filter((resource) => resource.sectionId === section.id).map((resource) => <div className="file-row" key={resource.id}><button type="button" className="file" onClick={() => setOpenTarget(resource)}><span className="pdf-icon"><FileTypeIcon resource={resource}/></span><span><strong>{resource.title}</strong><small>{resource.fileSize ? `${(resource.fileSize / 1048576).toFixed(1)} MB` : "Available offline"}</small></span><b>Open <ArrowRight/></b></button><button className="save-file" disabled={savingId === resource.id} aria-label={`Save ${resource.title} to Downloads`} title="Save to Downloads" onClick={() => void saveToDownloads(resource)}>{savingId === resource.id ? <span className="mini-spinner"/> : <Download/>}<span>Save</span></button><button className="delete-file" aria-label={`Delete ${resource.title}`} title="Delete specific file" onClick={() => setDeleteTarget({ kind: "file", id: resource.id, title: resource.title })}><Trash2/><span>Delete</span></button></div>)}</div>)}</div></> : <div className="library-detail-empty"><BookOpen/><h2>Select a course</h2><p>Choose a course above to view its offline folders and files.</p></div>}
       </section>
     </div> : <div className="empty">No course files have been downloaded yet. Return to Courses and choose Sync all.</div>}
     {openTarget && (
@@ -155,53 +156,34 @@ export default function Library() {
             <X />
           </button>
           <div className="confirm-icon open-icon">
-            <FileText />
+            <FileTypeIcon resource={openTarget} />
           </div>
           <span className="eyebrow">{isPdfResource(openTarget) ? "OPEN PDF" : "OPEN FILE"}</span>
           <h2 id="open-pdf-title">{openTarget.title}</h2>
           <p id="open-pdf-description">
             {isPdfResource(openTarget)
               ? "Choose whether to open this PDF in the app viewer or with your system PDF viewer."
-              : isHtmlResource(openTarget)
-                ? "Save this HTML file to Downloads or share it to another app."
-                : "Save this file to Downloads, open it with your browser/system, or share it with another app."}
+              : "Choose whether to open this file in the app viewer or with your system viewer."}
           </p>
           {openError && <div className="confirm-error">{openError}</div>}
           <div className="open-actions">
-            {isPdfResource(openTarget) ? (
-              <Link
-                className="clay-button"
-                href={`/reader/${openTarget.id}`}
-                onClick={() => setOpenTarget(undefined)}
-              >
-                <BookOpen />
-                <span>App PDF viewer</span>
-              </Link>
-            ) : (
-              <button
-                type="button"
-                className="clay-button mint"
-                disabled={savingId === openTarget.id}
-                onClick={() => {
-                  void saveToDownloads(openTarget);
-                  setOpenTarget(undefined);
-                }}
-              >
-                <Download />
-                <span>Save to Downloads</span>
-              </button>
-            )}
-            {!isHtmlResource(openTarget) && (
-              <button
-                type="button"
-                className={`clay-button${isPdfResource(openTarget) ? " mint" : ""}`}
-                disabled={!preparedFile}
-                onClick={openInSystemViewer}
-              >
-                <ExternalLink />
-                <span>Browser / system viewer</span>
-              </button>
-            )}
+            <Link
+              className="clay-button"
+              href={`/reader/${openTarget.id}`}
+              onClick={() => setOpenTarget(undefined)}
+            >
+              <BookOpen />
+              <span>{isPdfResource(openTarget) ? "App PDF viewer" : "App viewer"}</span>
+            </Link>
+            <button
+              type="button"
+              className="clay-button mint"
+              disabled={!preparedFile}
+              onClick={openInSystemViewer}
+            >
+              <ExternalLink />
+              <span>Browser / system viewer</span>
+            </button>
             {canShareFiles(preparedFile) && (
               <button
                 type="button"

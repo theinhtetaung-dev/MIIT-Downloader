@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   filenameFromUrl,
+  getFileKind,
   isHtmlResource,
   isPdfResource,
   parseContentDispositionFilename,
   resolveDownloadMetadata,
+  resolveSaveFilename,
 } from "./file";
 
 describe("LMS file metadata helpers", () => {
@@ -15,69 +17,77 @@ describe("LMS file metadata helpers", () => {
     expect(filenameFromUrl("https://lms.example.edu/mod/resource/view.php?id=9")).toBeUndefined();
   });
 
-  it("resolves filenames and MIME types across pptx, docx, txt, c, py, html, and pdf", () => {
+  it("prioritizes resource title with real extension over random/ID server filenames", () => {
     expect(
       resolveDownloadMetadata({
-        headerFilename: "week1.pptx",
+        headerFilename: "1734928172_948271.pptx",
         headerMime: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
         title: "Week 1 Slides",
       })
     ).toEqual({
-      filename: "week1.pptx",
+      filename: "Week 1 Slides.pptx",
       mimeType: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     });
 
     expect(
       resolveDownloadMetadata({
-        headerFilename: "lab1.c",
+        headerFilename: "65a4f8b9c2.c",
         headerMime: "application/octet-stream",
         title: "Lab 1",
       })
     ).toEqual({
-      filename: "lab1.c",
+      filename: "Lab 1.c",
       mimeType: "text/x-c",
     });
 
     expect(
       resolveDownloadMetadata({
-        url: "https://lms.example.edu/pluginfile.php/5/mod_resource/content/0/script.py",
+        url: "https://lms.example.edu/pluginfile.php/5/mod_resource/content/0/998877.py",
         headerMime: "text/x-python; charset=utf-8",
         title: "Script",
       })
     ).toEqual({
-      filename: "script.py",
+      filename: "Script.py",
       mimeType: "text/x-python",
     });
 
     expect(
       resolveDownloadMetadata({
-        title: "Notes",
-        headerMime: "text/plain; charset=utf-8",
+        title: "Lecture 1.5",
+        headerFilename: "123456.pdf",
+        headerMime: "application/pdf",
       })
     ).toEqual({
-      filename: "Notes.txt",
+      filename: "Lecture 1.5.pdf",
+      mimeType: "application/pdf",
+    });
+
+    expect(
+      resolveDownloadMetadata({
+        title: "main.c",
+        headerFilename: "884422.c",
+        headerMime: "text/plain",
+      })
+    ).toEqual({
+      filename: "main.c",
       mimeType: "text/plain",
     });
 
     expect(
-      resolveDownloadMetadata({
-        headerFilename: "report.docx",
-        headerMime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      resolveSaveFilename({
+        title: "Lecture One: Intro",
+        filename: "1734928172_slides.pptx",
+        localStorageKey: "42-1734928172_slides.pptx",
+        mimeType: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
       })
-    ).toEqual({
-      filename: "report.docx",
-      mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    });
+    ).toBe("Lecture One- Intro.pptx");
 
     expect(
-      resolveDownloadMetadata({
-        headerFilename: "index.html",
-        headerMime: "text/html; charset=utf-8",
+      resolveSaveFilename({
+        title: "Notes",
+        filename: "65a4f8b9c2.pdf",
       })
-    ).toEqual({
-      filename: "index.html",
-      mimeType: "text/html",
-    });
+    ).toBe("Notes.pdf");
   });
 
   it("identifies PDF and HTML resources including legacy PDFs without mimeType", () => {
@@ -85,5 +95,19 @@ describe("LMS file metadata helpers", () => {
     expect(isPdfResource({ filename: "slides.pptx", mimeType: "application/vnd.openxmlformats-officedocument.presentationml.presentation" })).toBe(false);
     expect(isHtmlResource({ filename: "index.html", mimeType: "text/html" })).toBe(true);
     expect(isHtmlResource({ filename: "main.py", mimeType: "text/x-python" })).toBe(false);
+  });
+
+  it("maps file extensions and MIME types to distinct file kinds", () => {
+    expect(getFileKind({ filename: "lecture.pdf" })).toBe("pdf");
+    expect(getFileKind({ filename: "slides.pptx" })).toBe("presentation");
+    expect(getFileKind({ filename: "report.docx" })).toBe("document");
+    expect(getFileKind({ filename: "notes.txt" })).toBe("text");
+    expect(getFileKind({ filename: "main.c", mimeType: "text/plain" })).toBe("code");
+    expect(getFileKind({ filename: "app.py" })).toBe("code");
+    expect(getFileKind({ filename: "index.html" })).toBe("html");
+    expect(getFileKind({ filename: "grades.xlsx" })).toBe("spreadsheet");
+    expect(getFileKind({ filename: "code.zip" })).toBe("archive");
+    expect(getFileKind({ filename: "diagram.png" })).toBe("image");
+    expect(getFileKind({ filename: "unknown.bin" })).toBe("other");
   });
 });

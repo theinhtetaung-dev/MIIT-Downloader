@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseCourseResources, parseCourses, parseSesskey, parseTimelineCourses } from "./parser";
+import { parseCourseDiscovery, parseCourseResources, parseCourses, parseFolderResources, parseSesskey, parseTimelineCourses } from "./parser";
 
 describe("Moodle parser", () => {
   it("deduplicates dashboard course links", () => {
@@ -39,5 +39,72 @@ describe("Moodle parser", () => {
   it("includes reference books in course discovery", () => {
     const html = '<li class="section"><h3>Reference Books</h3><a href="/mod/resource/view.php?id=21"><span class="instancename">Database Systems Reference</span></a></li>';
     expect(parseCourseResources(html, "https://lms.example.edu")[0].resources[0].title).toBe("Database Systems Reference");
+  });
+
+  it("discovers separate Moodle folder links and inline folder files", () => {
+    const html = `
+      <li class="section">
+        <h3>Week 1</h3>
+        <a href="/mod/resource/view.php?id=7"><span class="instancename">Syllabus</span></a>
+        <div class="modtype_folder">
+          <a href="/mod/folder/view.php?id=55"><span class="instancename">Lecture Slides<span> Folder</span></span></a>
+        </div>
+        <div class="modtype_folder">
+          <span class="instancename">Lab Files<span> Folder</span></span>
+          <div class="foldertree">
+            <ul>
+              <li><a href="/pluginfile.php/10/mod_folder/content/0/lab1.c?forcedownload=1"><span class="fp-filename">lab1.c</span></a></li>
+            </ul>
+          </div>
+        </div>
+      </li>
+    `;
+    const discovery = parseCourseDiscovery(html, "https://lms.example.edu");
+    expect(discovery.folders).toEqual([
+      {
+        id: "55",
+        title: "Lecture Slides",
+        folderUrl: "/mod/folder/view.php?id=55",
+        sectionName: "Week 1 › Lecture Slides",
+        sectionOrder: 0,
+      },
+    ]);
+    expect(discovery.sections).toHaveLength(2);
+    expect(discovery.sections[0]?.name).toBe("Week 1");
+    expect(discovery.sections[0]?.resources.map((r) => r.id)).toEqual(["7"]);
+    expect(discovery.sections[1]?.name).toBe("Week 1 › Lab Files");
+    expect(discovery.sections[1]?.resources[0]).toMatchObject({
+      title: "lab1.c",
+      filename: "lab1.c",
+      resourceUrl: "/pluginfile.php/10/mod_folder/content/0/lab1.c",
+    });
+  });
+
+  it("parses files and nested subfolders inside a Moodle folder page", () => {
+    const html = `
+      <div id="region-main">
+        <div class="foldertree">
+          <ul>
+            <li>
+              <a href="/pluginfile.php/99/mod_folder/content/0/lecture1.pptx?forcedownload=1"><span class="fp-filename">lecture1.pptx</span></a>
+            </li>
+            <li>
+              <span><span class="fp-filename">Extras</span></span>
+              <ul>
+                <li><a href="/pluginfile.php/99/mod_folder/content/0/Extras/notes.pdf?forcedownload=1"><span class="fp-filename">notes.pdf</span></a></li>
+              </ul>
+            </li>
+          </ul>
+        </div>
+        <a href="/mod/folder/download_folder.php?id=55">Download folder</a>
+      </div>
+    `;
+    const sections = parseFolderResources(html, "https://lms.example.edu", "Computer Organization › Lecture Slides");
+    expect(sections).toHaveLength(2);
+    expect(sections[0]?.name).toBe("Computer Organization › Lecture Slides");
+    expect(sections[0]?.resources.map((r) => r.filename)).toEqual(["lecture1.pptx"]);
+    expect(sections[1]?.name).toBe("Computer Organization › Lecture Slides › Extras");
+    expect(sections[1]?.resources.map((r) => r.filename)).toEqual(["notes.pdf"]);
+    expect(sections[0]?.resources[0]?.id).toMatch(/^folder-[0-9a-f]{16}$/);
   });
 });
