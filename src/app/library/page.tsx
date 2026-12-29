@@ -9,8 +9,9 @@ import { DotsLoader } from "@/components/DotsLoader";
 import { FileTypeIcon } from "@/components/FileTypeIcon";
 import { PageClouds } from "@/components/PageClouds";
 import { db } from "@/lib/db/schema";
-import { isPdfResource, resolveSaveFilename } from "@/lib/lms/file";
-import { deletePdf, readPdfAsFile, savePdfToDownloads } from "@/lib/storage/opfs";
+import { isPdfResource, resolveSaveFilename, safeFilename } from "@/lib/lms/file";
+import { createZip, uniqueZipName, type ZipEntry } from "@/lib/downloads/zip";
+import { deletePdf, readPdf, readPdfAsFile, savePdfToDownloads } from "@/lib/storage/opfs";
 import { useLiveData, useLiveDataStatus } from "@/hooks/useLiveData";
 
 type DeleteTarget = { kind: "file" | "course"; id: string; title: string };
@@ -43,6 +44,9 @@ export default function Library() {
   const [preparedFile, setPreparedFile] = useState<File>();
   const [openError, setOpenError] = useState("");
   const [coursePickerOpen, setCoursePickerOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [exportProgress, setExportProgress] = useState("");
+  const [exportError, setExportError] = useState("");
 
   useEffect(() => {
     setPreparedFile(undefined);
@@ -57,6 +61,53 @@ export default function Library() {
   const downloadedCourses = courses.filter((course) => resources.some((resource) => resource.courseId === course.id));
   const selectedCourse = downloadedCourses.find((course) => course.id === selectedCourseId);
   const selectedResources = selectedCourse ? resources.filter((resource) => resource.courseId === selectedCourse.id) : [];
+
+  async function exportAllAsZip() {
+    if (exporting || !resources.length) return;
+    setExporting(true);
+    setExportError("");
+    setExportProgress("Preparing offline files...");
+    try {
+      const latestSync = Math.max(...downloadedCourses.map((course) => course.lastSyncedAt ?? 0));
+      const latestDownload = Math.max(...resources.map((resource) => resource.downloadedAt ?? 0));
+      const date = new Date(latestSync || latestDownload || Date.now());
+      const dateLabel = [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+      const folder = `${dateLabel}-Lecture-Slides`;
+      const entries: ZipEntry[] = [];
+      const courseNames = new Set<string>();
+
+      for (const course of downloadedCourses) {
+        const courseFolder = uniqueZipName(safeFilename(`${course.code} - ${course.name}`), courseNames);
+        const fileNames = new Set<string>();
+        for (const resource of resources.filter((item) => item.courseId === course.id)) {
+          if (!resource.localStorageKey) throw new Error(`Offline file is missing: ${resource.title}`);
+          setExportProgress(`Reading offline files ${entries.length + 1}/${resources.length}...`);
+          const file = await readPdf(resource.localStorageKey);
+          const filename = uniqueZipName(safeFilename(resolveSaveFilename(resource)), fileNames);
+          entries.push({ path: `${folder}/${courseFolder}/${filename}`, file, modifiedAt: resource.downloadedAt });
+        }
+      }
+
+      if (entries.length !== resources.length) throw new Error("Some offline files have no course. ZIP export stopped.");
+      const archive = await createZip(entries, (completed) => {
+        setExportProgress(`Packing ZIP ${completed}/${entries.length} files...`);
+      });
+      const url = URL.createObjectURL(archive);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `${folder}.zip`;
+      anchor.style.display = "none";
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (reason) {
+      setExportError(reason instanceof Error ? reason.message : "Could not create the ZIP archive.");
+    } finally {
+      setExporting(false);
+      setExportProgress("");
+    }
+  }
 
   async function confirmDelete() {
     if (!deleteTarget) return;
@@ -121,7 +172,8 @@ export default function Library() {
   return <main className="shell with-app-sidebar library-page">
     <PageClouds/>
     <AppSidebar/>
-    <header className="topbar library-topbar"><div><span className="eyebrow">OFFLINE CONTENT</span><h1>Offline library</h1></div></header>
+    <header className="topbar library-topbar"><div><span className="eyebrow">OFFLINE CONTENT</span><h1>Offline library</h1></div>{downloadedCourses.length > 0 && <button type="button" className="clay-button mint library-export" disabled={exporting} onClick={() => void exportAllAsZip()}>{exporting ? <span className="mini-spinner"/> : <Download/>}<span>{exporting ? "Creating ZIP..." : "Download all as ZIP"}</span></button>}</header>
+    {(exportProgress || exportError) && <div className={`library-export-status ${exportError ? "error" : ""}`} role={exportError ? "alert" : "status"} aria-live="polite">{exportError || exportProgress}</div>}
     {libraryLoading ? <div className="empty"><DotsLoader label="Loading your offline library..." /></div> : downloadedCourses.length ? <div className="library-workspace">
       <aside className={`course-rail paper-card ${coursePickerOpen ? "picker-open" : ""}`}><div className="course-rail-title"><span>COURSES</span><b>{downloadedCourses.length}</b></div><button className="mobile-course-picker" type="button" aria-expanded={coursePickerOpen} aria-controls="mobile-course-options" onClick={() => setCoursePickerOpen((open) => !open)}><span className="rail-course-icon"><BookOpen/></span><span className="mobile-course-picker-copy"><small>{selectedCourse?.code ?? `${downloadedCourses.length} COURSES`}</small><strong>{selectedCourse?.name ?? "Choose a course"}</strong><em>{selectedCourse ? `${selectedResources.length} offline ${selectedResources.length === 1 ? "file" : "files"}` : "Tap to view your downloaded courses"}</em></span><ChevronDown className="mobile-picker-chevron"/></button><div className="course-options" id="mobile-course-options">{downloadedCourses.map((course) => {
         const count = resources.filter((resource) => resource.courseId === course.id).length;

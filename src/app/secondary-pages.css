@@ -207,6 +207,9 @@
 
 /* Refined library and downloads layouts */
 .library-topbar,.downloads-header{min-height:112px}
+.library-export{flex:0 0 auto}.library-export svg{width:17px;height:17px}
+.library-export-status{max-width:1280px;margin:-10px auto 20px;padding:10px 14px;border:2px solid var(--edge);border-radius:12px;background:var(--paper);font-size:11px;font-weight:800}
+.library-export-status.error{color:var(--danger);background:#ffe6ec;border-color:var(--pink-dark)}
 .library-workspace{grid-template-columns:minmax(270px,320px) minmax(0,1fr)}
 .course-rail{top:18px}.library-detail{min-width:0}.library-detail-head>div{min-width:0}.library-detail-head h2{overflow:hidden;text-overflow:ellipsis}
 .library-detail .file-row{padding:3px 0}.library-detail .file{min-width:0}.library-detail .file>span:nth-child(2){min-width:0}
@@ -214,6 +217,7 @@
 @media(max-width:1120px){.history-row{grid-template-columns:48px minmax(180px,1fr) 90px 150px auto;gap:10px}.history-time strong{font-size:9px}.library-workspace{grid-template-columns:270px minmax(0,1fr)}}
 @media(max-width:900px){.library-workspace{grid-template-columns:240px minmax(0,1fr)}.library-course-card{grid-template-columns:38px minmax(0,1fr) 14px}.rail-course-icon{width:38px;height:38px}.history-row{grid-template-columns:48px minmax(0,1fr) auto}.history-time{display:flex}}
 @media(max-width:720px){.library-topbar,.downloads-header{min-height:auto}.library-workspace{grid-template-columns:1fr}.downloads-page .history-stats{width:100%}.history-panel{overflow:visible}}
+@media(max-width:720px){.library-export{width:100%}.library-export-status{margin:0 0 15px}}
 @media(max-width:400px){.reader-controls{gap:3px}.reader-controls button{min-width:32px;min-height:32px;padding:4px}.reader-page-form{gap:4px}.reader-page-input{width:38px;height:32px}.reader-zoom{min-width:34px;font-size:10px}}
 .about-grid{max-width:1280px;margin:0 auto;display:grid;gap:16px;position:relative;z-index:2}
 .about-card{padding:22px 24px;display:flex;flex-direction:column;gap:12px}
