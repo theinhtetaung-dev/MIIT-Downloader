@@ -423,7 +423,7 @@ function CourseCard({ course, index, resources, busy, active, online, onSync }: 
           {active ? <span className="mini-spinner" /> : <RefreshCw />}
           {active ? "Syncing" : scanned ? "Update" : "Sync course"}
         </button>
-        <Link className="clay-button small" href="/library">Open</Link>
+        <Link className="clay-button small" href={{ pathname: "/library", query: { courseId: course.id } }}>Open</Link>
       </div>
     </article>
   );

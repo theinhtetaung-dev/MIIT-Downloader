@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { ArrowRight, BookOpen, ChevronDown, Download, ExternalLink, Share2, Trash2, X } from "lucide-react";
 import { AppSidebar } from "@/components/AppSidebar";
@@ -30,11 +31,26 @@ function canShareFiles(file?: File) {
 }
 
 export default function Library() {
+  return (
+    <Suspense fallback={<DotsLoader label="Loading your offline library..." />}>
+      <LibraryContent />
+    </Suspense>
+  );
+}
+
+function LibraryContent() {
   const { data: courses, loading: coursesLoading } = useLiveDataStatus(() => db.courses.toArray(), []);
   const sections = useLiveData(() => db.sections.toArray(), []);
   const { data: resources, loading: resourcesLoading } = useLiveDataStatus(() => db.resources.where("status").equals("completed").toArray(), []);
   const libraryLoading = coursesLoading || resourcesLoading;
-  const [selectedCourseId, setSelectedCourseId] = useState<string>();
+  const selectedCourseId = useSearchParams().get("courseId");
+
+  function setSelectedCourseId(id?: string) {
+    const url = new URL(window.location.href);
+    if (id) url.searchParams.set("courseId", id);
+    else url.searchParams.delete("courseId");
+    window.history.replaceState(null, "", url);
+  }
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget>();
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
@@ -169,11 +185,21 @@ export default function Library() {
     }
   }
 
+  const exportButton = downloadedCourses.length > 0 && (
+    <button type="button" className="clay-button mint library-export" disabled={exporting} onClick={() => void exportAllAsZip()}>
+      {exporting ? <span className="mini-spinner"/> : <Download/>}
+      <span>{exporting ? "Creating ZIP..." : "Download all as ZIP"}</span>
+    </button>
+  );
+  const exportStatus = (exportProgress || exportError) && (
+    <div className={`library-export-status ${exportError ? "error" : ""}`} role={exportError ? "alert" : "status"} aria-live="polite">{exportError || exportProgress}</div>
+  );
+
   return <main className="shell with-app-sidebar library-page">
     <PageClouds/>
     <AppSidebar/>
-    <header className="topbar library-topbar"><div><span className="eyebrow">OFFLINE CONTENT</span><h1>Offline library</h1></div>{downloadedCourses.length > 0 && <button type="button" className="clay-button mint library-export" disabled={exporting} onClick={() => void exportAllAsZip()}>{exporting ? <span className="mini-spinner"/> : <Download/>}<span>{exporting ? "Creating ZIP..." : "Download all as ZIP"}</span></button>}</header>
-    {(exportProgress || exportError) && <div className={`library-export-status ${exportError ? "error" : ""}`} role={exportError ? "alert" : "status"} aria-live="polite">{exportError || exportProgress}</div>}
+    <header className="topbar library-topbar"><div><span className="eyebrow">OFFLINE CONTENT</span><h1>Offline library</h1></div>{exportButton}</header>
+    {exportStatus}
     {libraryLoading ? <div className="empty"><DotsLoader label="Loading your offline library..." /></div> : downloadedCourses.length ? <div className="library-workspace">
       <aside className={`course-rail paper-card ${coursePickerOpen ? "picker-open" : ""}`}><div className="course-rail-title"><span>COURSES</span><b>{downloadedCourses.length}</b></div><button className="mobile-course-picker" type="button" aria-expanded={coursePickerOpen} aria-controls="mobile-course-options" onClick={() => setCoursePickerOpen((open) => !open)}><span className="rail-course-icon"><BookOpen/></span><span className="mobile-course-picker-copy"><small>{selectedCourse?.code ?? `${downloadedCourses.length} COURSES`}</small><strong>{selectedCourse?.name ?? "Choose a course"}</strong><em>{selectedCourse ? `${selectedResources.length} offline ${selectedResources.length === 1 ? "file" : "files"}` : "Tap to view your downloaded courses"}</em></span><ChevronDown className="mobile-picker-chevron"/></button><div className="course-options" id="mobile-course-options">{downloadedCourses.map((course) => {
         const count = resources.filter((resource) => resource.courseId === course.id).length;
@@ -184,6 +210,7 @@ export default function Library() {
         {selectedCourse ? <><header className="library-detail-head"><div><span className="course-code">{selectedCourse.code}</span><h2>{selectedCourse.name}</h2><p>{selectedResources.length} downloaded {selectedResources.length === 1 ? "file" : "files"}</p></div><button className="delete-course" onClick={() => setDeleteTarget({ kind: "course", id: selectedCourse.id, title: selectedCourse.name })}><Trash2/>Delete course files</button></header>{saveError && <div className="library-save-error">{saveError}</div>}<div className="course-folders">{sections.filter((section) => section.courseId === selectedCourse.id).map((section) => <div className="folder" key={section.id}><h3><ChevronDown/>{section.name}</h3>{selectedResources.filter((resource) => resource.sectionId === section.id).map((resource) => <div className="file-row" key={resource.id}><button type="button" className="file" onClick={() => setOpenTarget(resource)}><span className="pdf-icon"><FileTypeIcon resource={resource}/></span><span><strong>{resource.title}</strong><small>{resource.fileSize ? `${(resource.fileSize / 1048576).toFixed(1)} MB` : "Available offline"}</small></span><b>Open <ArrowRight/></b></button><button className="save-file" disabled={savingId === resource.id} aria-label={`Save ${resource.title} to Downloads`} title="Save to Downloads" onClick={() => void saveToDownloads(resource)}>{savingId === resource.id ? <span className="mini-spinner"/> : <Download/>}<span>Save</span></button><button className="delete-file" aria-label={`Delete ${resource.title}`} title="Delete specific file" onClick={() => setDeleteTarget({ kind: "file", id: resource.id, title: resource.title })}><Trash2/><span>Delete</span></button></div>)}</div>)}</div></> : <div className="library-detail-empty"><BookOpen/><h2>Select a course</h2><p>Choose a course above to view its offline folders and files.</p></div>}
       </section>
     </div> : <div className="empty">No course files have been downloaded yet. Return to Courses and choose Sync all.</div>}
+    {exportButton && <div className="library-export-footer">{exportStatus}{exportButton}</div>}
     {openTarget && (
       <div
         className="confirm-backdrop"
