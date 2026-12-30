@@ -15,3 +15,33 @@
 
 .remember-option span { display: flex; flex-direction: column; gap: 2px; }
 .remember-option small { color: var(--muted); font-weight: 400; }
+
+.credential-notice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  color: #216248;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.credential-notice svg { flex: none; color: #29996e; }
+[data-theme="dark"] .credential-notice,
+[data-theme="dark"] .credential-notice svg { color: #8ce4bc; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .credential-message { animation: notice-fade 5.2s linear infinite; }
+  .credential-message > span { animation: notice-letter 5.2s linear infinite; }
+}
+
+@keyframes notice-fade {
+  0%, 80.77% { opacity: 1; }
+  90.38%, 100% { opacity: 0; }
+}
+
+@keyframes notice-letter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
